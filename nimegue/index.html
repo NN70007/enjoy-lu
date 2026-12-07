@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="theme-color" content="#1d2a2c">
+<title>Nimègue à pied · Grote Markt → Waal → Valkhof</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+/* Layout: carte en haut, lecteur collant, liste des étapes en dessous */
+:root{
+  --bg:#f3f4f2; --surface:#ffffff; --fg:#1b2224; --muted:#5d686b; --line:#d9dddb;
+  --ria:#1f6f6b; --ria-soft:#e1efed; --red:#b3262e; --titan:#8a9599;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121819; --surface:#1b2325; --fg:#e8eceb; --muted:#9aa5a7; --line:#2c3638;
+  --ria:#4fb3ab; --ria-soft:#1d3433; --red:#e0565d; --titan:#a7b1b4; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--sans);-webkit-text-size-adjust:100%;
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+#map{height:42vh;min-height:260px;width:100%;background:var(--line)}
+.mapwrap{position:relative}
+.map-btn{position:absolute;right:12px;bottom:12px;z-index:800;background:var(--surface);color:var(--fg);
+  border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.2);padding:10px 14px;font-size:14px}
+.map-btn.north{right:auto;left:12px;width:44px;padding:10px 0;font-weight:800}
+.map-btn[aria-pressed="true"]{background:var(--ria);color:#fff;border-color:var(--ria)}
+[hidden]{display:none!important}
+.ask{display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:4px}
+.ask textarea{width:100%;min-height:70px;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);resize:vertical}
+.ask .links{display:flex;gap:8px;flex-wrap:wrap}
+.ask a{flex:1;min-width:90px;text-align:center;text-decoration:none;font-weight:600;padding:11px 12px;border-radius:10px;background:var(--ria);color:#fff}
+.ask a.main{font-size:17px;padding:14px}
+.ask .alt{font-size:13px;color:var(--muted)}
+.ask .alt a{display:inline;flex:none;min-width:0;padding:0;background:none;color:var(--ria);text-decoration:underline}
+.ask .ctx{font-size:13px;color:var(--muted)}
+.info{font-size:14px;color:var(--muted);background:var(--ria-soft);border-radius:10px;padding:10px 12px;max-height:9em;overflow:auto}
+.info a{color:var(--ria)}
+.extras{display:grid;gap:10px;padding-block:10px 0}
+.around .stop-item{grid-template-columns:30px 1fr auto}
+.arrow{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-weight:800;color:#fff;background:#d9822b;transition:transform .25s}
+.around-btns{display:flex;flex-direction:column;gap:6px}
+.around-btns a.gbtn{flex:none;min-width:0;padding:8px 12px;font-size:14px;text-align:center}
+#viseBtn[aria-pressed="true"]{background:#d9822b;color:#fff}
+.extras:empty{display:none}
+.wrap{padding-inline:16px;max-width:680px;margin:0 auto}
+.player{position:sticky;top:0;z-index:500;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:12px 16px calc(12px);padding-top:calc(12px + env(safe-area-inset-top,0px))}
+.player-inner{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--titan);flex:none}
+.dot.on{background:var(--ria);box-shadow:0 0 0 4px var(--ria-soft)}
+.dot.warn{background:var(--red)}
+.now{font-weight:650;font-size:17px;line-height:1.3;text-wrap:balance}
+.next{font-size:14px;color:var(--muted)}
+.next b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;
+  background:var(--ria-soft);color:var(--ria);font-weight:600}
+button.primary{background:var(--ria);color:#fff;flex:1;font-size:17px;padding:14px}
+button.stop{background:transparent;color:var(--red);border:1px solid var(--line)}
+button:focus-visible{outline:3px solid var(--ria);outline-offset:2px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+ol.stops{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:1px;
+  background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stop-item{background:var(--surface);padding:12px 14px;display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center}
+.num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;
+  background:var(--ria-soft);color:var(--ria);font-variant-numeric:tabular-nums}
+.stop-item.done .num{background:var(--ria);color:#fff}
+.stop-item.playing{background:var(--ria-soft)}
+.stop-name{font-weight:600;min-width:0}
+.stop-meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stop-item button{padding:8px 12px;font-size:14px}
+.settings{display:grid;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{font-size:14px;color:var(--muted);display:grid;gap:6px}
+select,input[type=range]{width:100%;font:inherit}
+select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.confirm{display:grid;gap:10px;padding:12px;border-radius:10px;background:var(--ria-soft)}
+.confirm p{margin:0;font-size:15px}
+button.danger{background:var(--red);color:#fff}
+.note{font-size:13px;color:var(--muted);margin:14px 0 32px}
+.user-dot{width:18px;height:18px;border-radius:50%;background:#2a7de1;border:3px solid #fff;box-shadow:0 0 0 2px rgba(42,125,225,.35)}
+.user-loc{position:relative;width:96px;height:96px;pointer-events:none}
+.user-loc .user-dot{position:absolute;left:36px;top:36px;box-sizing:border-box;width:24px;height:24px}
+.user-cone{position:absolute;inset:0;transform-origin:50% 50%;display:none}
+.user-loc.has-heading .user-cone{display:block}
+.pin{width:26px;height:26px;border-radius:50%;background:var(--ria);color:#fff;font:700 12px/26px var(--sans);text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pin.done{background:var(--titan)}
+.pin.food{background:var(--red);width:24px;height:24px;line-height:24px;border-radius:6px}
+.num.food{background:var(--red);color:#fff;border-radius:7px}
+.pin.sight,.num.sight{background:var(--ria);font-style:italic}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="mapwrap"><div id="map" role="img" aria-label="Carte du parcours"></div>
+<button id="orientBtn" class="map-btn" aria-pressed="false">Orienter la carte</button>
+<button id="northBtn" class="map-btn north" aria-label="Remettre le nord en haut">N</button></div>
+
+<div class="player">
+  <div class="player-inner">
+    <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS inactif · appuyez sur Démarrer</span></div>
+    <div class="now" id="now">Prêt pour la balade</div>
+    <div class="next" id="next"></div>
+    <div class="next" id="prog" hidden></div>
+    <div class="row">
+      <button class="primary" id="startBtn">Démarrer la visite</button>
+      <button class="stop" id="stopBtn" hidden>Arrêter la voix</button>
+    </div>
+    <div class="row">
+      <button id="moreBtn">En savoir plus</button>
+      <button id="askBtn">Poser une question</button>
+      <button id="aroundBtn">Autour de moi</button>
+    </div>
+  </div>
+</div>
+
+<section class="wrap extras">
+    <div class="info" id="info" hidden></div>
+    <div class="ask" id="askBox" hidden>
+      <div class="ctx" id="askCtx"></div>
+      <label for="qText">Votre question (touchez le micro du clavier pour dicter), puis « Demander » : Google répond aussitôt
+        <textarea id="qText" placeholder="Ex. : qui a construit ce bâtiment ?"></textarea>
+      </label>
+      <div class="row">
+        <button id="qClear" class="stop">Effacer la question</button>
+        <button id="askClose" class="stop">Fermer</button>
+      </div>
+      <div class="links">
+        <a id="askGoogle" class="main" target="_blank" rel="noopener">Demander à Google IA</a>
+      </div>
+      <div class="alt">Autres IA : <a id="askGpt" target="_blank" rel="noopener">ChatGPT</a> · <a id="askClaude" target="_blank" rel="noopener">Claude</a></div>
+    </div>
+    <div class="ask around" id="aroundBox" hidden>
+      <div class="row">
+        <button id="viseBtn" aria-pressed="false">Je vise</button>
+        <button id="aroundRefresh">Actualiser</button>
+        <button id="aroundClose" class="stop">Fermer</button>
+      </div>
+      <div class="ctx" id="aroundStatus"></div>
+      <ol class="stops" id="aroundList"></ol>
+      <div class="alt">Lieux répertoriés sur Wikipédia autour de votre position. Mode « Je vise » : tenez le téléphone à plat, le haut pointé vers ce qui vous intéresse.</div>
+    </div>
+</section>
+
+<main class="wrap">
+  <h2>Étapes</h2>
+  <ol class="stops" id="stops"></ol>
+
+  <h2 id="foodTitle" hidden>Sur le retour</h2>
+  <ol class="stops" id="food"></ol>
+
+  <h2>Voix</h2>
+  <div class="settings">
+    <label for="voiceSel">Voix française
+      <select id="voiceSel"></select>
+    </label>
+    <label for="rate">Vitesse de lecture
+      <input type="range" id="rate" min="0.8" max="1.2" step="0.05" value="1">
+    </label>
+    <div class="row">
+      <button id="testBtn">Tester la voix</button>
+    </div>
+  </div>
+  <h2>Visite</h2>
+  <div class="settings">
+    <button id="gpxBtn">Télécharger le GPX (montre)</button>
+    <button id="resetBtn" class="stop">Recommencer la visite à zéro</button>
+    <div id="confirmBox" class="confirm" hidden role="alertdialog" aria-labelledby="confirmTitle">
+      <p id="confirmTitle"><b>Êtes-vous sûr de vouloir recommencer la visite à partir de zéro ?</b><br>Toutes les étapes seront marquées comme non écoutées et l'introduction sera relancée.</p>
+      <div class="row">
+        <button id="confirmYes" class="danger">Oui, recommencer</button>
+        <button id="confirmNo">Annuler</button>
+      </div>
+    </div>
+  </div>
+  <p class="note">Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».</p>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script>
+const WAYPOINTS = [[51.84241, 5.86343], [51.84579, 5.86285], [51.84776, 5.86376], [51.84801, 5.86268], [51.84964, 5.86367], [51.84812, 5.86975], [51.84747, 5.87253], [51.84241, 5.86343]];
+let TRACK = [[51.84223,5.8635],[51.84227,5.86372],[51.84237,5.86427],[51.84253,5.86498],[51.84268,5.86556],[51.84274,5.86585],[51.84293,5.86592],[51.84313,5.8658],[51.84323,5.86574],[51.84326,5.86572],[51.84362,5.8655],[51.84396,5.86529],[51.84409,5.86521],[51.84434,5.86504],[51.84454,5.86487],[51.84456,5.86486],[51.84457,5.86484],[51.8446,5.86481],[51.84471,5.86469],[51.84482,5.86455],[51.84499,5.86425],[51.84514,5.8639],[51.84528,5.86357],[51.84528,5.86349],[51.84531,5.86343],[51.84544,5.8631],[51.84552,5.86288],[51.84554,5.8629],[51.8456,5.86296],[51.84569,5.86274],[51.84584,5.86238],[51.84614,5.86272],[51.8462,5.86271],[51.84621,5.86268],[51.8464,5.86227],[51.84645,5.86238],[51.84666,5.86266],[51.84686,5.86286],[51.84729,5.86332],[51.84735,5.86338],[51.84737,5.86343],[51.84757,5.8634],[51.84768,5.86343],[51.84784,5.86353],[51.84788,5.86355],[51.84792,5.86357],[51.84797,5.86358],[51.84802,5.8636],[51.84805,5.86365],[51.84811,5.86375],[51.84809,5.86378],[51.84808,5.86376],[51.84808,5.86375],[51.84808,5.86374],[51.84808,5.86375],[51.84806,5.86371],[51.84806,5.86371],[51.84804,5.86367],[51.84804,5.86367],[51.848,5.86362],[51.848,5.86362],[51.848,5.86361],[51.84793,5.8637],[51.84793,5.86368],[51.84793,5.86367],[51.84791,5.86363],[51.8479,5.86361],[51.84787,5.86357],[51.84787,5.86358],[51.84785,5.86356],[51.84774,5.86374],[51.84776,5.86377],[51.84776,5.86377],[51.84776,5.86377],[51.84774,5.86374],[51.84785,5.86356],[51.84787,5.86358],[51.84787,5.86357],[51.8479,5.86361],[51.84791,5.86363],[51.84793,5.86367],[51.84793,5.86368],[51.84793,5.8637],[51.848,5.86361],[51.848,5.86362],[51.848,5.86362],[51.84804,5.86367],[51.84804,5.86367],[51.84806,5.86371],[51.84806,5.86371],[51.84808,5.86375],[51.84808,5.86374],[51.84808,5.86375],[51.84808,5.86376],[51.84809,5.86378],[51.84811,5.86375],[51.84812,5.86374],[51.84808,5.86367],[51.84806,5.86363],[51.84805,5.86361],[51.848,5.86354],[51.84798,5.86354],[51.84803,5.86345],[51.84807,5.86337],[51.84812,5.86325],[51.84819,5.86304],[51.84827,5.86276],[51.84823,5.86245],[51.84817,5.86246],[51.84815,5.86247],[51.84817,5.86246],[51.84823,5.86245],[51.84822,5.8622],[51.84827,5.86216],[51.84827,5.86216],[51.8483,5.86213],[51.84832,5.86212],[51.84835,5.86209],[51.84836,5.86208],[51.84837,5.86207],[51.84839,5.86203],[51.84844,5.86192],[51.8486,5.86213],[51.84866,5.86227],[51.8487,5.86244],[51.84872,5.86243],[51.84874,5.86244],[51.84875,5.86246],[51.84876,5.86249],[51.84885,5.8625],[51.84913,5.86264],[51.84943,5.86276],[51.84959,5.86278],[51.84962,5.86326],[51.84965,5.86367],[51.84965,5.86367],[51.84966,5.86379],[51.84967,5.86391],[51.84969,5.86399],[51.84975,5.8641],[51.84974,5.86415],[51.84975,5.8642],[51.84977,5.86424],[51.84971,5.86491],[51.8497,5.86509],[51.84971,5.86534],[51.84972,5.86551],[51.84966,5.86554],[51.84965,5.86556],[51.84963,5.86558],[51.84961,5.86583],[51.84952,5.8661],[51.84935,5.86659],[51.8492,5.86703],[51.84903,5.86749],[51.84896,5.86775],[51.84893,5.86785],[51.84886,5.86822],[51.84882,5.86859],[51.84879,5.86892],[51.84878,5.86905],[51.84853,5.86895],[51.8485,5.86897],[51.84844,5.86895],[51.84839,5.86895],[51.84836,5.86894],[51.84831,5.86894],[51.84831,5.86894],[51.8483,5.86894],[51.84825,5.86893],[51.84823,5.86893],[51.84819,5.86892],[51.84817,5.86892],[51.84815,5.86905],[51.84812,5.86921],[51.84811,5.86931],[51.84816,5.86942],[51.84807,5.86942],[51.84803,5.86959],[51.84803,5.86962],[51.84803,5.86964],[51.84804,5.86967],[51.84803,5.86973],[51.84803,5.86979],[51.84804,5.86983],[51.84807,5.86987],[51.84808,5.86988],[51.84812,5.86989],[51.84814,5.86988],[51.84817,5.86987],[51.84818,5.86985],[51.84817,5.86987],[51.84814,5.86988],[51.84812,5.86989],[51.84808,5.86988],[51.84808,5.87],[51.84807,5.87018],[51.84805,5.87037],[51.84803,5.87053],[51.84801,5.87057],[51.84796,5.87068],[51.84794,5.87081],[51.84795,5.87088],[51.84797,5.87092],[51.848,5.87096],[51.84808,5.87107],[51.8481,5.8711],[51.84817,5.8712],[51.8482,5.87122],[51.84816,5.87133],[51.84807,5.87139],[51.84796,5.87139],[51.84783,5.87136],[51.84781,5.87166],[51.8478,5.87175],[51.84779,5.87194],[51.84777,5.87198],[51.84775,5.87215],[51.84769,5.87215],[51.84763,5.87213],[51.84761,5.87202],[51.84754,5.87185],[51.84746,5.87178],[51.84734,5.87174],[51.84732,5.87183],[51.84734,5.87185],[51.84736,5.87188],[51.84731,5.87192],[51.8473,5.87192],[51.84734,5.87205],[51.84737,5.87218],[51.84739,5.8723],[51.8474,5.87236],[51.84741,5.87238],[51.84743,5.87242],[51.84745,5.87244],[51.84749,5.87247],[51.84749,5.87252],[51.84749,5.87254],[51.84749,5.87252],[51.84749,5.87247],[51.84745,5.87244],[51.84743,5.87242],[51.84741,5.87238],[51.8474,5.87236],[51.84739,5.8723],[51.84737,5.87218],[51.84734,5.87205],[51.8473,5.87192],[51.84727,5.872],[51.84724,5.8722],[51.84723,5.87227],[51.84724,5.87232],[51.84724,5.87237],[51.84719,5.87234],[51.84705,5.87226],[51.8468,5.8721],[51.84665,5.87202],[51.8465,5.87195],[51.84605,5.87174],[51.84591,5.87166],[51.84595,5.87136],[51.84592,5.87131],[51.84572,5.87095],[51.84561,5.87072],[51.84539,5.87024],[51.84525,5.86992],[51.84517,5.86975],[51.84509,5.86959],[51.84507,5.86953],[51.84466,5.86862],[51.84469,5.86853],[51.84471,5.8684],[51.84461,5.86833],[51.84451,5.86829],[51.84439,5.86828],[51.84425,5.86828],[51.84406,5.86832],[51.84394,5.86834],[51.84383,5.86837],[51.84373,5.86842],[51.84346,5.86853],[51.8434,5.86856],[51.84338,5.86846],[51.84331,5.86821],[51.84321,5.86778],[51.84289,5.86648],[51.84282,5.86617],[51.84281,5.86613],[51.84278,5.86601],[51.84274,5.86585],[51.84268,5.86556],[51.84253,5.86498],[51.84237,5.86427],[51.84227,5.86372],[51.84223,5.8635]];   // trace piétonne OSRM validée
+const INTRO = "Bonjour, et bienvenue à Nimègue, Nijmegen en néerlandais, la plus ancienne ville des Pays-Bas. Tout commence avec les Romains : vers l'an zéro, ils installent des camps militaires sur les collines qui dominent le Waal, le grand bras du Rhin. La ville romaine reçoit au début du deuxième siècle le nom d'Ulpia Noviomagus, d'après l'empereur Trajan, et c'est pour cela que Nimègue a fêté ses deux mille ans en 2005. Au Moyen Âge, Charlemagne puis les empereurs germaniques séjournent dans leur palais du Valkhof, que vous verrez tout à l'heure. La ville rejoint ensuite la Hanse, puis devient une place forte. En 1678 et 1679, elle donne son nom aux traités de Nimègue, qui mettent fin à la guerre de Hollande de Louis Quatorze. Au vingtième siècle, Nimègue est durement touchée par la Seconde Guerre mondiale, avant de devenir une ville universitaire animée. La boucle fait environ trois kilomètres quatre cents, une quarantaine de minutes de marche. Je vous parlerai à chaque étape ; si je reste silencieux, appuyez sur Écouter. Bonne promenade.";
+const STOPS = [{"id": "plein", "name": "Plein 1944", "lat": 51.84579, "lon": 5.86285, "radius": 50, "text": "Vous êtes sur le Plein 1944, la place 1944. Son nom rappelle une tragédie. Le 22 février 1944, des bombardiers américains qui revenaient d'une mission avortée en Allemagne ont lâché leurs bombes sur Nimègue, en croyant survoler une ville allemande. En quelques minutes, le centre-ville autour d'ici est dévasté et environ huit cents habitants sont tués. Sept mois plus tard, en septembre 1944, la ville est de nouveau au cœur des combats lors de l'opération Market Garden. C'est pour cela que beaucoup de bâtiments autour de vous sont modernes : le quartier a été reconstruit après la guerre. Continuez vers le nord : la vieille ville, qui a mieux résisté, commence à quelques pas."}, {"id": "markt", "name": "Grote Markt et la Waag", "lat": 51.84776, "lon": 5.86376, "radius": 40, "text": "Voici la Grote Markt, la grand-place, cœur de Nimègue depuis le Moyen Âge. Le bâtiment le plus remarquable est la Waag, le poids public, construit en 1612 dans le style Renaissance hollandaise, avec ses volets rouges et verts. C'est ici que les marchandises étaient pesées pour calculer les taxes. Plus tard, on y a même installé une boucherie. C'est aujourd'hui un restaurant. Sur la place, la statue d'une jeune femme représente Mariken de Nimègue, l'héroïne d'une pièce de théâtre du début du seizième siècle : une jeune fille qui vit sept ans avec le diable avant de se repentir. Repérez aussi le Kerkboog, la petite arche de 1545 qui donne accès à l'église Saint-Étienne, juste derrière. Passez dessous."}, {"id": "stevens", "name": "Église Saint-Étienne (Stevenskerk)", "lat": 51.84801, "lon": 5.86268, "radius": 40, "text": "Voici la Stevenskerk, l'église Saint-Étienne, le plus grand monument de la ville. Elle a été consacrée en 1273 par le grand savant dominicain Albert le Grand, puis agrandie pendant deux siècles dans le style gothique. Sa tour, qui domine la vieille ville, a été coiffée au dix-septième siècle d'un clocher à bulbe. À l'intérieur se trouve le tombeau de Catherine de Bourbon, épouse du duc de Gueldre, morte en 1469 : Nimègue était alors l'une des capitales du duché de Gueldre. Comme beaucoup d'églises des Pays-Bas, elle est devenue protestante à la fin du seizième siècle. Elle a été gravement endommagée en 1944 et restaurée après la guerre. Elle est fermée à cette heure-ci. Descendez maintenant vers le fleuve par les petites rues."}, {"id": "waal", "name": "Waalkade, les quais du Waal", "lat": 51.84964, "lon": 5.86367, "radius": 50, "text": "Vous voici sur la Waalkade, au bord du Waal, le principal bras du Rhin, et l'une des voies fluviales les plus fréquentées d'Europe : les péniches y passent jour et nuit vers Rotterdam et l'Allemagne. À droite, le grand pont en arc vert est le Waalbrug, inauguré en 1936. En septembre 1944, pendant l'opération Market Garden, il fallait le prendre intact pour ouvrir la route d'Arnhem. Le 20 septembre, des parachutistes américains de la quatre-vingt-deuxième division aéroportée ont traversé le fleuve en plein jour, à bord de simples bateaux en toile, sous le feu allemand, un peu en aval d'ici. Le pont a été pris le soir même. Plus loin à gauche, le pont moderne de 2013 s'appelle De Oversteek, la traversée, en leur mémoire. Chaque soir au coucher du soleil, ses quarante-huit paires de lampadaires s'allument une à une, au rythme d'un homme qui marche, une pour chacun des soldats morts pendant la traversée. Longez maintenant les quais vers le pont, puis montez vers le parc du Valkhof."}, {"id": "valkhof", "name": "Valkhof et chapelle Saint-Nicolas", "lat": 51.84812, "lon": 5.86975, "radius": 50, "text": "Vous êtes sur la colline du Valkhof, le lieu le plus ancien de Nimègue. Les Romains y avaient déjà une fortification. Charlemagne y fait construire un palais, où il séjourne plusieurs fois. Le palais est ensuite détruit par les Vikings, puis reconstruit. La petite chapelle octogonale devant vous, la chapelle Saint-Nicolas, date des environs de l'an mil : c'est l'un des plus vieux édifices des Pays-Bas. Sa forme s'inspire de la chapelle palatine de Charlemagne à Aix-la-Chapelle. En 1155, l'empereur Frédéric Barberousse fait reconstruire un grand château sur la colline, et son fils, le futur empereur Henri Six, naît ici en 1165. Le pan de mur arrondi un peu plus loin, appelé la ruine Barberousse, est le reste du chœur de sa chapelle. Le château, en mauvais état, a été démoli à la fin du dix-huitième siècle. Le soir, le parc est peu fréquenté : restez sur les allées principales, éclairées."}, {"id": "belvedere", "name": "Belvédère", "lat": 51.84747, "lon": 5.87253, "radius": 45, "text": "Voici le Belvédère, une tour de guet bâtie en 1646 sur un ancien bastion des remparts. Du haut de la colline, la vue embrasse le Waal, le Waalbrug et, au-delà, la plaine de la Betuwe, vers Arnhem. C'est ce paysage plat et coupé de rivières qui a rendu si difficile l'avance alliée en septembre 1944. Nimègue est restée sur la ligne de front jusqu'au début de 1945, et la ville a été bombardée par l'artillerie allemande pendant tout l'hiver. Aujourd'hui, la tour abrite un restaurant. C'est la dernière étape : il vous reste environ un kilomètre pour rejoindre le point de départ, en traversant le centre."}];
+const OUTRO = {"id": "arrivee", "name": "Arrivée", "lat": 51.84241, "lon": 5.86343, "radius": 45, "text": "Vous voici de retour. Un dernier mot : chaque année en juillet, Nimègue accueille la Marche des Quatre Jours, la Vierdaagse, la plus grande marche au monde, avec plus de quarante mille marcheurs. Vous savez maintenant pourquoi la ville aime les promeneurs. Si vous avez faim, goûtez un Nijmeegs hemeltje, un biscuit local, ou des bitterballen avec une bière locale. Bonne soirée !"};
+const FOOD = [];
+const ALL = [...STOPS, OUTRO];
+const $ = id => document.getElementById(id);
+
+/* ---------- état ---------- */
+let played = new Set();
+try { played = new Set(JSON.parse(localStorage.getItem('nimegue-played') || '[]')); } catch(e) {}
+const savePlayed = () => { try { localStorage.setItem('nimegue-played', JSON.stringify([...played])); } catch(e) {} };
+let current = null, queue = [], lastPos = null, watchId = null, wakeLock = null, started = false;
+
+/* ---------- distance ---------- */
+function dist(a, b) {
+  const R = 6371000, r = Math.PI/180;
+  const dLat = (b.lat-a.lat)*r, dLon = (b.lon-a.lon)*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmt = m => m < 1000 ? Math.round(m/10)*10 + ' m' : (m/1000).toFixed(1).replace('.', ',') + ' km';
+
+/* ---------- carte ---------- */
+let map, userMarker, accCircle, pins = {};
+if (window.L) {
+  map = L.map('map', { zoomControl: false, attributionControl: true, rotate: true, rotateControl: false, touchRotate: true, bearing: 0,
+    zoomSnap: 0, zoomDelta: 0.5, bounceAtZoomLimits: false });   /* pas de saut de zoom quand on relâche les doigts */
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(map);
+  /* rendu du tracé : large marge + redessin continu pendant zoom / rotation au doigt */
+  window.routeRenderer = L.svg({ padding: 1 });
+  const line = window.routeLine = L.polyline(TRACK, { renderer: routeRenderer, dashArray: '6 8', color: getComputedStyle(document.documentElement).getPropertyValue('--ria').trim() || '#1f6f6b', weight: 5, opacity: .85 }).addTo(map);
+  let rafPending = false;
+  /* pendant que les doigts sont sur l'écran : on recalcule le tracé à chaque image
+     à l'échelle et à l'angle courants, pour qu'il reste collé à la carte */
+  const redrawRoute = () => {
+    if (rafPending) return; rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; try { routeRenderer._reset(); } catch(e) { try { routeRenderer._update(); } catch(_) {} } });
+  };
+  map.on('zoom move rotate viewreset', redrawRoute);
+  map.on('rotate', () => { if (!coneRaf) coneRaf = requestAnimationFrame(drawCone); });
+  map.fitBounds(line.getBounds(), { padding: [20, 20] });
+  STOPS.forEach((s, i) => {
+    const icon = L.divIcon({ className: '', html: `<div class="pin" id="pin-${s.id}">${i+1}</div>`, iconSize: [26,26], iconAnchor: [13,13] });
+    pins[s.id] = L.marker([s.lat, s.lon], { icon }).addTo(map).bindPopup(s.name);
+  });
+  FOOD.forEach(f => {
+    const icon = L.divIcon({ className: '', html: `<div class="pin food${f.kind === 'sight' ? ' sight' : ''}" id="pin-${f.id}">${f.kind === 'sight' ? 'i' : 'T'}</div>`, iconSize: [24,24], iconAnchor: [12,12] });
+    pins[f.id] = L.marker([f.lat, f.lon], { icon }).addTo(map).bindPopup(f.name + ' · ' + f.place);
+  });
+} else {
+  $('map').textContent = 'Carte indisponible (connexion ?). Les étapes et l’audio fonctionnent quand même.';
+  $('map').style.cssText += 'display:grid;place-items:center;padding:16px;color:var(--muted);text-align:center';
+}
+
+/* ---------- liste ---------- */
+function renderList() {
+  const ol = $('stops'); ol.innerHTML = '';
+  STOPS.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (played.has(s.id) ? ' done' : '') + (current && current.id === s.id ? ' playing' : '');
+    const d = lastPos ? fmt(dist(lastPos, s)) : '';
+    li.innerHTML = `<span class="num">${i+1}</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta">${played.has(s.id) ? 'Écouté' : ''}${played.has(s.id) && d ? ' · ' : ''}${d}</div></div>`;
+    li.querySelector('.stop-name').textContent = s.name;
+    const b = document.createElement('button');
+    const isPlaying = current && current.id === s.id;
+    b.textContent = isPlaying ? 'Arrêter' : 'Écouter';
+    b.onclick = () => isPlaying ? stopSpeech() : play(s, true);
+    li.appendChild(b); ol.appendChild(li);
+    const pin = document.getElementById('pin-' + s.id);
+    if (pin) pin.classList.toggle('done', played.has(s.id));
+  });
+  const fl = $('food'); fl.innerHTML = '';
+  FOOD.forEach(f => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (played.has(f.id) ? ' done' : '') + (current && current.id === f.id ? ' playing' : '');
+    const d = lastPos ? fmt(dist(lastPos, f)) : '';
+    li.innerHTML = `<span class="num food${f.kind === 'sight' ? ' sight' : ''}">${f.kind === 'sight' ? 'i' : 'T'}</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta"></div></div>`;
+    li.querySelector('.stop-name').textContent = f.name;
+    li.querySelector('.stop-meta').textContent = f.place + (d ? ' · ' + d : '');
+    const b = document.createElement('button');
+    const isPlaying = current && current.id === f.id;
+    b.textContent = isPlaying ? 'Arrêter' : 'Écouter';
+    b.onclick = () => isPlaying ? stopSpeech() : play(f, true);
+    li.appendChild(b); fl.appendChild(li);
+  });
+  try { updateAskLinks(); } catch(e) {}
+  const nxt = STOPS.find(s => !played.has(s.id));
+  if (!nxt) $('next').innerHTML = 'Toutes les étapes sont écoutées. Retour vers le point de départ.';
+  else $('next').innerHTML = `Prochaine étape : <b></b>${lastPos ? ' · <b>' + fmt(dist(lastPos, nxt)) + '</b>' : ''}`, $('next').querySelector('b').textContent = nxt.name;
+}
+
+/* ---------- voix ---------- */
+const synth = window.speechSynthesis;
+let voices = [];
+const NOVELTY = /eloquence|eddy|flo\b|grandma|grandpa|grand-m|grand-p|reed|rocko|sandy|shelley|bahh|bells|boing|bubbles|cellos|wobble|jester|organ|trinoids|whisper|zarvox|albert|bad news|good news|superstar|junior|ralph|kathy|fred/i;
+function quality(v) {
+  const id = (v.voiceURI || '') + ' ' + v.name;
+  if (/premium/i.test(id)) return 'premium';
+  if (/enhanced|amélior/i.test(id)) return 'améliorée';
+  return '';
+}
+function scoreVoice(v) {
+  const id = (v.voiceURI || '') + ' ' + v.name;
+  let s = 0;
+  if (/^fr[-_]FR/i.test(v.lang)) s += 20; else if (/^fr/i.test(v.lang)) s += 10;
+  const q = quality(v); if (q === 'premium') s += 40; else if (q) s += 30;
+  if (/neural|natural|online|google/i.test(id)) s += 15;
+  if (NOVELTY.test(id)) s -= 60;
+  return s;
+}
+const SYSTEM = '__system__';
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices().filter(v => /^fr/i.test(v.lang)).sort((a,b) => scoreVoice(b) - scoreVoice(a));
+  const sel = $('voiceSel'); const prev = sel.value; sel.innerHTML = '';
+  const def = document.createElement('option'); def.value = SYSTEM; def.textContent = 'Voix choisie dans les réglages du téléphone'; sel.appendChild(def);
+  voices.forEach(v => { const o = document.createElement('option'); o.value = v.name; const q = quality(v); o.textContent = `${v.name}${q ? ' · ' + q : ''} (${v.lang})`; sel.appendChild(o); });
+  let saved = null; try { saved = localStorage.getItem('nimegue-voice'); } catch(e) {}
+  if (saved && (saved === SYSTEM || voices.some(v => v.name === saved))) sel.value = saved;
+  else if (prev) sel.value = prev;
+  else sel.value = SYSTEM;
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+$('voiceSel').onchange = e => { try { localStorage.setItem('nimegue-voice', e.target.value); } catch(_) {} };
+
+/* Prononciation : noms basques et espagnols réécrits pour la voix française (texte affiché inchangé) */
+const PHONETIC = [["Ulpia Noviomagus", "Oulpia Noviomagusse"], ["Nijmeegs hemeltje", "Naïméks hémeltyé"], ["Nijmegen", "Naïméguen"], ["Waalkade", "Vaalkadé"], ["Waalbrug", "Vaalbrugue"], ["Waal", "Vaal"], ["Valkhof", "Valkof"], ["Stevenskerk", "Stévennsskèrk"], ["Grote Markt", "Grôté Markt"], ["Waag", "Vaar"], ["Kerkboog", "Kèrkbôr"], ["Mariken", "Mariken"], ["Plein 1944", "Pleïn dix-neuf-cent-quarante-quatre"], ["De Oversteek", "Dé Ôverstéék"], ["Betuwe", "Bétuvé"], ["Vierdaagse", "Virdaarsé"], ["bitterballen", "bitèrballen"], ["Market Garden", "Markètt Gardenn"]];
+const phonetic = t => PHONETIC.reduce((acc, [a, b]) => acc.split(a).join(b), t);
+function chunks(text) {
+  const parts = text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
+  const out = []; let buf = '';
+  for (const p of parts) { if ((buf + p).length > 220 && buf) { out.push(buf.trim()); buf = p; } else buf += p; }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+let speakToken = 0;
+function speak(text, onEnd) {
+  if (!synth) { onEnd && onEnd(); return; }
+  synth.cancel();
+  const token = ++speakToken;
+  const list = chunks(phonetic(text));
+  const choice = $('voiceSel').value;
+  const voice = choice === SYSTEM ? null : (voices.find(v => v.name === choice) || null);
+  let i = 0;
+  const next = () => {
+    if (token !== speakToken) return;
+    if (i >= list.length) { onEnd && onEnd(); return; }
+    const u = new SpeechSynthesisUtterance(list[i++]);
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'fr-FR';
+    u.rate = parseFloat($('rate').value) || 1;
+    u.onend = next; u.onerror = next;
+    synth.speak(u);
+  };
+  next();
+}
+function stopSpeech() {
+  speakToken++; if (synth) synth.cancel();
+  current = null; queue = [];
+  $('stopBtn').hidden = true; $('now').textContent = 'Voix arrêtée';
+  renderList();
+}
+function play(stop, manual) {
+  if (manual) queue = [];
+  const changed = !lastStop || lastStop.id !== stop.id;
+  current = stop; lastStop = stop; try { localStorage.setItem('nimegue-last', stop.id); } catch(e) {}
+  if (changed) { try { $('qText').value = ''; $('info').hidden = true; } catch(e) {} }
+  played.add(stop.id); savePlayed();
+  $('now').textContent = stop.name; $('stopBtn').hidden = false;
+  if (pins[stop.id] && map) pins[stop.id].openPopup();
+  renderList();
+  speak(stop.text, () => {
+    current = null; $('stopBtn').hidden = true;
+    $('now').textContent = 'En route…';
+    renderList();
+    const n = queue.shift(); if (n && !played.has(n.id)) play(n);
+  });
+}
+
+/* ---------- géolocalisation ---------- */
+/* ---------- Progression sur le parcours (aucun enregistrement du trajet : simple projection de la position sur le tracé) ---------- */
+let CUM = [0], TOTAL = 0;
+function computeCum() { CUM = [0]; for (let i = 1; i < TRACK.length; i++) CUM.push(CUM[i-1] + dist({ lat: TRACK[i-1][0], lon: TRACK[i-1][1] }, { lat: TRACK[i][0], lon: TRACK[i][1] })); TOTAL = CUM[CUM.length - 1]; }
+computeCum();
+/* ---------- trace piétonne réelle (OSRM piéton, sinon Valhalla) chargée par le téléphone, gardée en mémoire ---------- */
+function decodePoly(str, prec) {
+  const f = Math.pow(10, prec); let idx = 0, lat = 0, lon = 0; const pts = [];
+  while (idx < str.length) {
+    let r = 0, s = 0, b; do { b = str.charCodeAt(idx++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); lat += (r & 1) ? ~(r >> 1) : (r >> 1);
+    r = 0; s = 0; do { b = str.charCodeAt(idx++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); lon += (r & 1) ? ~(r >> 1) : (r >> 1);
+    pts.push([Math.round(lat / f * 1e5) / 1e5, Math.round(lon / f * 1e5) / 1e5]);
+  }
+  return pts;
+}
+async function routeOSRM() {
+  const c = WAYPOINTS.map(p => p[1] + ',' + p[0]).join(';');
+  const r = await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/driving/' + c + '?overview=full&geometries=polyline');
+  const d = await r.json(); if (!d.routes || !d.routes[0]) throw new Error('osrm');
+  return decodePoly(d.routes[0].geometry, 5);
+}
+async function routeValhalla() {
+  const q = { locations: WAYPOINTS.map(p => ({ lat: p[0], lon: p[1] })), costing: 'pedestrian' };
+  const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
+  const d = await r.json(); if (!d.trip) throw new Error('valhalla');
+  return d.trip.legs.flatMap((l, i) => { const p = decodePoly(l.shape, 6); return i ? p.slice(1) : p; });
+}
+function applyTrack(t) {
+  if (!t || t.length < 10) return false;
+  TRACK = t; computeCum();
+  if (window.routeLine) { routeLine.setLatLngs(TRACK); routeLine.setStyle({ dashArray: null }); }
+  return true;
+}
+(async () => {
+  try { const s = JSON.parse(localStorage.getItem('nimegue-track') || 'null'); if (applyTrack(s)) return; } catch(e) {}
+  if (TRACK.length > 50) return;
+  for (const f of [routeOSRM, routeValhalla]) {
+    try { const t = await f(); if (applyTrack(t)) { try { localStorage.setItem('nimegue-track', JSON.stringify(t)); } catch(e) {} return; } } catch(e) {}
+  }
+})();
+/* ---------- export GPX (étapes + trace) ---------- */
+function downloadGpx() {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="enjoy.lu" xmlns="http://www.topografix.com/GPX/1/1">\n';
+  [...STOPS, OUTRO].forEach((s, i) => { g += `<wpt lat="${s.lat}" lon="${s.lon}"><name>${esc(s === OUTRO ? 'Arrivée' : (i+1) + '. ' + s.name)}</name></wpt>\n`; });
+  g += '<trk><name>Nimègue à pied</name><trkseg>\n' + TRACK.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('\n') + '\n</trkseg></trk>\n</gpx>\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = 'balade-nimegue.gpx';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+let progM = null, t0 = null, p0 = null;   // t0 / p0 : heure et position sur le parcours au démarrage (on peut démarrer à mi-parcours)
+try { const v = Number(localStorage.getItem('nimegue-t0')); if (v) t0 = v; const w = localStorage.getItem('nimegue-p0'); if (w !== null && w !== '') p0 = Number(w); } catch(e) {}
+function projectOnTrack(pos) {
+  const kx = 111320 * Math.cos(pos.lat * Math.PI / 180), ky = 110540;
+  let best = null;
+  for (let i = 0; i < TRACK.length - 1; i++) {
+    if (progM !== null && CUM[i+1] < progM - 150) continue;          // on ne revient pas en arrière (aller-retour de Debod)
+    const ax = (TRACK[i][1] - pos.lon) * kx, ay = (TRACK[i][0] - pos.lat) * ky;
+    const bx = (TRACK[i+1][1] - pos.lon) * kx, by = (TRACK[i+1][0] - pos.lat) * ky;
+    const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+    const t = L2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L2)) : 0;
+    const d = Math.hypot(ax + t*dx, ay + t*dy);
+    if (!best || d < best.d - 0.5) best = { d, m: CUM[i] + t * (CUM[i+1] - CUM[i]) };
+  }
+  return best;
+}
+const fmtMin = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m/60) + ' h ' + String(m % 60).padStart(2, '0'); };
+function updateProgress(pos, accuracy) {
+  if (!started || accuracy > 60) return;
+  const b = projectOnTrack(pos);
+  if (!b || b.d > 80) { $('prog').hidden = false; $('prog').textContent = 'Hors du parcours (à ' + fmt(b ? b.d : 999) + ' du tracé)'; return; }
+  progM = b.m;
+  if (p0 === null) { p0 = progM; t0 = Date.now(); try { localStorage.setItem('nimegue-p0', String(Math.round(p0))); localStorage.setItem('nimegue-t0', String(t0)); } catch(e) {} }
+  const rest = Math.max(0, TOTAL - progM), done = progM - p0;   // vitesse = chemin fait depuis le démarrage, pas depuis le début du parcours
+  let eta = rest / (4.5 / 3.6), est = true;   // 4,5 km/h par défaut
+  if (t0) { const el = (Date.now() - t0) / 1000; if (el > 180 && done > 150) { eta = rest / (done / el); est = false; } }
+  $('prog').hidden = false;
+  $('prog').innerHTML = 'Depuis le départ : <b>' + fmt(progM) + '</b> · Reste : <b>' + fmt(rest) + '</b> · ≈ <b>' + fmtMin(eta) + '</b>' + (est ? ' (à 4,5 km/h)' : ' (à votre rythme)');
+}
+
+function onPos(p) {
+  const { latitude: lat, longitude: lon, accuracy } = p.coords;
+  lastPos = { lat, lon };
+  try { updateProgress(lastPos, accuracy); } catch(e) {}
+  try { updateCourse(p); } catch(e) {}
+  $('gpsDot').className = 'dot ' + (accuracy <= 30 ? 'on' : 'warn');
+  $('gpsText').textContent = `GPS actif · précision ${Math.round(accuracy)} m`;
+  if (map) {
+    if (!userMarker) {
+      userMarker = L.marker([lat, lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="user-loc" id="userLoc"><svg class="user-cone" viewBox="0 0 96 96" aria-hidden="true"><defs><radialGradient id="ucg" cx="48" cy="48" r="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2a7de1" stop-opacity=".75"/><stop offset=".35" stop-color="#2a7de1" stop-opacity=".45"/><stop offset="1" stop-color="#2a7de1" stop-opacity="0"/></radialGradient></defs><path d="M48 48 L25.5 9 A45 45 0 0 1 70.5 9 Z" fill="url(#ucg)"/></svg><div class="user-dot"></div></div>', iconSize: [96,96], iconAnchor: [48,48] }), zIndexOffset: 1000 }).addTo(map);
+      drawCone();
+      accCircle = L.circle([lat, lon], { renderer: window.routeRenderer, radius: accuracy, color: '#2a7de1', weight: 1, fillOpacity: .08 }).addTo(map);
+    } else { userMarker.setLatLng([lat, lon]); accCircle.setLatLng([lat, lon]).setRadius(accuracy); }
+  }
+  if (accuracy <= 60) {
+    const visited = STOPS.filter(s => played.has(s.id)).length;
+    const foodOn = false;
+    const pool = [...ALL, ...FOOD].filter(s => !played.has(s.id) && (s !== OUTRO || visited >= 4) && (!FOOD.includes(s) || foodOn));
+    const hits = pool.map(s => ({ s, d: dist(lastPos, s) })).filter(x => x.d <= x.s.radius).sort((a,b) => a.d - b.d);
+    if (hits.length) {
+      const s = hits[0].s;
+      if (!current) play(s);
+      else if (current.id !== s.id && !queue.includes(s)) queue.push(s);
+    }
+  }
+  renderList();
+  try { if (aroundOpen) refreshAround(false); } catch(e) {}
+}
+function onErr(e) {
+  $('gpsDot').className = 'dot warn';
+  $('gpsText').textContent = e.code === 1
+    ? 'Localisation refusée · autorisez-la dans les réglages du navigateur, ou utilisez les boutons Écouter'
+    : 'Signal GPS faible · utilisez les boutons Écouter si besoin';
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => { if (started && document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- Cône de direction (boussole), activé avec la localisation ---------- */
+let userHeading = null, coneRaf = 0, headingOn = false;
+function screenAngle() { return (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0); }
+function drawCone() {
+  coneRaf = 0;
+  const el = document.getElementById('userLoc'); if (!el || userHeading === null) return;
+  el.classList.add('has-heading');
+  const b = (map && map.getBearing) ? map.getBearing() : 0;
+  const a = orient ? 0 : (userHeading + b + 360) % 360;   // carte orientée : la carte tourne avec l'iPhone, le cône pointe toujours vers le haut
+  el.querySelector('.user-cone').style.transform = 'rotate(' + Math.round(a) + 'deg)';
+}
+function onHeading(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  userHeading = (h + screenAngle() + 360) % 360;
+  if (orient) applyHeading();
+  if (!coneRaf) coneRaf = requestAnimationFrame(drawCone);
+}
+function startHeading() {
+  if (headingOn) return; headingOn = true;
+  const go = () => { window.addEventListener('deviceorientationabsolute', onHeading); window.addEventListener('deviceorientation', onHeading); };
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(() => go()).catch(() => go());   // si refusé, aucun événement n'arrivera : sans danger
+    } else go();
+  } catch (e) { headingOn = false; }
+}
+
+$('startBtn').onclick = () => {
+  startHeading();   // demandé dans le geste du doigt (obligatoire sur iPhone)
+  if (started) { $('startBtn').textContent = 'Visite en cours'; return; }
+  started = true;
+  $('startBtn').textContent = 'Visite en cours';
+  keepAwake();
+  if ('geolocation' in navigator) {
+    $('gpsText').textContent = 'Recherche du signal GPS…';
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  } else onErr({ code: 2 });
+  current = { id: 'intro', name: 'Introduction' };
+  $('now').textContent = 'Introduction'; $('stopBtn').hidden = false;
+  speak(INTRO, () => {
+    current = null; $('stopBtn').hidden = true; $('now').textContent = 'En route…'; renderList();
+    const n = queue.shift(); if (n && !played.has(n.id)) play(n);
+  });
+};
+$('stopBtn').onclick = stopSpeech;
+$('gpxBtn').onclick = downloadGpx;
+$('testBtn').onclick = () => speak('Bonjour, je serai votre guide aujourd’hui à Nimègue.');
+$('resetBtn').onclick = () => { $('confirmBox').hidden = false; $('resetBtn').hidden = true; $('confirmNo').focus(); };
+$('confirmNo').onclick = () => { $('confirmBox').hidden = true; $('resetBtn').hidden = false; };
+$('confirmYes').onclick = () => {
+  $('confirmBox').hidden = true; $('resetBtn').hidden = false;
+  stopSpeech(); played.clear(); savePlayed();
+  t0 = null; p0 = null; progM = null; $('prog').hidden = true; try { localStorage.removeItem('nimegue-t0'); localStorage.removeItem('nimegue-p0'); } catch(e) {}
+  try { lastStop = null; localStorage.removeItem('nimegue-last'); $('qText').value = ''; $('info').hidden = true; } catch(e) {}
+  if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  watchId = null; started = false;
+  $('startBtn').textContent = 'Démarrer la visite';
+  $('now').textContent = 'Visite remise à zéro';
+  renderList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+
+/* ---------- contexte : lieu en cours, dernier écouté ou le plus proche ---------- */
+let lastStop = null;
+const GENERAL = { id: 'general', name: 'Nimègue et ma balade à pied', text: INTRO };
+try { const lid = localStorage.getItem('nimegue-last'); if (lid) lastStop = [...STOPS, ...FOOD, OUTRO].find(s => s.id === lid) || null; } catch(e) {}
+function contextStop() {
+  if (current && current.lat) return current;
+  if (lastStop) return lastStop;
+  return GENERAL;   // rien d'écouté depuis le début (ou après remise à zéro) : Nimègue en général
+}
+
+/* ---------- En savoir plus : Wikipédia ---------- */
+const WIKI = {"general": "Nimègue", "plein": "Bombardement de Nimègue", "markt": "Grote Markt (Nimègue)", "stevens": "Église Saint-Étienne de Nimègue", "waal": "Waal", "valkhof": "Valkhof", "belvedere": "Belvédère (Nimègue)", "arrivee": "Nimègue"};
+const WAPI = 'https://fr.wikipedia.org/w/api.php?format=json&origin=*&';
+async function wikiExtract(title) {
+  const r = await fetch(WAPI + 'action=query&prop=extracts&explaintext=1&exintro=1&redirects=1&titles=' + encodeURIComponent(title));
+  const j = await r.json(); const p = Object.values((j.query || {}).pages || {})[0];
+  if (!p || p.missing !== undefined || !p.extract || p.extract.length < 80) return null;
+  return { title: p.title, text: p.extract };
+}
+async function wikiSearch(q) {
+  const r = await fetch(WAPI + 'action=query&list=search&srlimit=1&srsearch=' + encodeURIComponent(q));
+  const j = await r.json(); const hit = ((j.query || {}).search || [])[0];
+  return hit ? hit.title : null;
+}
+function cleanForSpeech(t) {
+  return t.replace(/\([^()]*\)/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+async function learnMore() {
+  const s = contextStop();
+  const info = $('info'); info.hidden = false; info.textContent = 'Recherche sur Wikipédia : ' + s.name + '…';
+  try {
+    let res = WIKI[s.id] ? await wikiExtract(WIKI[s.id]) : (String(s.id).startsWith('geo-') ? await wikiExtract(s.name) : null);
+    if (!res) { const t = await wikiSearch(s.name + ' Nimègue'); if (t) res = await wikiExtract(t); }
+    if (!res) { info.textContent = 'Pas d’article Wikipédia trouvé pour ' + s.name + '.'; return; }
+    let text = cleanForSpeech(res.text);
+    if (text.length > 2000) text = text.slice(0, 2000).replace(/[^.]*$/, '');
+    info.innerHTML = ''; const b = document.createElement('b'); b.textContent = res.title; info.appendChild(b);
+    info.appendChild(document.createTextNode(' · Wikipédia — '));
+    const a = document.createElement('a'); a.href = 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(res.title.replace(/ /g, '_'));
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'ouvrir l’article'; info.appendChild(a);
+    current = { id: 'wiki-' + s.id, name: res.title + ' (Wikipédia)' };
+    $('now').textContent = current.name; $('stopBtn').hidden = false;
+    speak('Selon Wikipédia. ' + text, () => { current = null; $('stopBtn').hidden = true; $('now').textContent = 'En route…'; renderList(); });
+  } catch (e) {
+    info.textContent = 'Wikipédia ne répond pas (connexion ?). Réessayez dans un instant.';
+  }
+}
+$('moreBtn').onclick = learnMore;
+
+/* ---------- Poser une question : ouvre votre IA avec le contexte ---------- */
+function buildPrompt() {
+  const s = contextStop(); const q = $('qText').value.trim() || 'Raconte-moi quelque chose d’intéressant sur ce lieu.';
+  const ctx = (s.text || '').slice(0, 300);
+  const lieu = s === GENERAL ? 'Je fais une balade à pied dans Nimègue (Nijmegen, Pays-Bas) : Grote Markt, Stevenskerk, Waalkade, Valkhof, Belvédère.' : `Je visite Nimègue (Nijmegen, Pays-Bas) à pied et je suis devant : ${s.name}.`;
+  return `${lieu} Contexte déjà entendu dans mon audioguide : « ${ctx}… » Ma question : ${q} Réponds en français, de façon précise et concise (quelques phrases), en privilégiant les faits historiques vérifiables.`;
+}
+function updateAskLinks() {
+  const p = encodeURIComponent(buildPrompt());
+  $('askClaude').href = 'https://claude.ai/new?q=' + p;
+  $('askGpt').href = 'https://chatgpt.com/?q=' + p;
+  $('askGoogle').href = 'https://www.google.com/search?udm=50&q=' + p;
+  $('askCtx').textContent = 'Question sur : ' + contextStop().name + (lastStop && contextStop() === lastStop ? ' (dernier lieu écouté)' : '');
+}
+function setAsk(open) {
+  $('askBox').hidden = !open;
+  $('askBtn').textContent = open ? 'Fermer la question' : 'Poser une question';
+  if (open) { updateAskLinks(); $('askBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+$('askBtn').onclick = () => setAsk($('askBox').hidden);
+$('askClose').onclick = () => setAsk(false);
+$('qText').addEventListener('input', updateAskLinks);
+['askClaude','askGpt','askGoogle'].forEach(id => $(id).addEventListener('click', () => {
+  updateAskLinks();
+  setTimeout(() => { $('qText').value = ''; updateAskLinks(); }, 400);   // champ vidé après l'envoi
+}));
+$('qClear').onclick = () => { $('qText').value = ''; updateAskLinks(); $('qText').focus(); };
+
+/* ---------- Orienter la carte dans le sens de la marche ---------- */
+let orient = false, compass = null, lastBearingAt = 0, course = null, prevFix = null;
+function bearingTo(a, b) {
+  const r = Math.PI/180, y = Math.sin((b.lon-a.lon)*r)*Math.cos(b.lat*r);
+  const x = Math.cos(a.lat*r)*Math.sin(b.lat*r) - Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lon-a.lon)*r);
+  return (Math.atan2(y, x)/r + 360) % 360;
+}
+function applyHeading() {
+  if (!orient || !map || !map.setBearing) return;
+  const h = userHeading !== null ? userHeading : (compass !== null ? compass : course);   // boussole de l'iPhone (comme le cône), sinon sens de la marche
+  if (h === null) return;
+  const now = Date.now(); if (now - lastBearingAt < 250) return; lastBearingAt = now;
+  map.setBearing((360 - h) % 360);
+  if (lastPos) map.panTo([lastPos.lat, lastPos.lon], { animate: false });
+}
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  compass = h; applyHeading();
+}
+function updateCourse(p) {
+  const { latitude: lat, longitude: lon, heading, speed } = p.coords;
+  if (typeof heading === 'number' && !isNaN(heading) && speed > 0.6) course = heading;
+  else if (prevFix && dist(prevFix, { lat, lon }) > 8) { course = bearingTo(prevFix, { lat, lon }); }
+  else if (speed !== null && speed < 0.3) course = null;
+  if (!prevFix || dist(prevFix, { lat, lon }) > 8) prevFix = { lat, lon };
+  applyHeading();
+}
+async function toggleOrient() {
+  if (!map || !map.setBearing) { $('orientBtn').textContent = 'Rotation indisponible'; return; }
+  orient = !orient;
+  $('orientBtn').setAttribute('aria-pressed', String(orient));
+  $('orientBtn').textContent = orient ? 'Carte orientée' : 'Orienter la carte';
+  if (orient) {
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') compass = null;
+      }
+    } catch (e) {}
+    try { map.touchRotate.disable(); } catch(e) {}
+    window.addEventListener('deviceorientation', onOrientation);
+    window.addEventListener('deviceorientationabsolute', onOrientation);
+    if (lastPos) map.setView([lastPos.lat, lastPos.lon], Math.max(map.getZoom(), 17));
+    applyHeading();
+  } else {
+    window.removeEventListener('deviceorientation', onOrientation);
+    window.removeEventListener('deviceorientationabsolute', onOrientation);
+    map.setBearing(0);
+    try { map.touchRotate.enable(); } catch(e) {}
+  }
+}
+$('orientBtn').onclick = async () => { await toggleOrient(); startHeading(); drawCone(); };
+$('northBtn').onclick = () => { if (orient) toggleOrient(); else if (map && map.setBearing) map.setBearing(0); };
+
+/* ---------- Autour de moi / Je vise (lieux Wikipédia géolocalisés) ---------- */
+const AROUND_R = 300, VISE_R = 250, VISE_HALF = 25, VISE_NEAR = 40;
+let aroundOpen = false, vise = false, viseHeading = null, aroundItems = [], aroundFetchedAt = 0, aroundFetchPos = null, aroundRenderAt = 0;
+let aroundLayer = null, coneLayer = null, viseTimer = null;
+function relAngle(b, h) { return ((b - h + 540) % 360) - 180; }
+function cardinal(b) { return ['vers le nord','vers le nord-est','vers l’est','vers le sud-est','vers le sud','vers le sud-ouest','vers l’ouest','vers le nord-ouest'][Math.round(b / 45) % 8]; }
+function destPoint(p, brg, d) {
+  const R = 6371000, r = Math.PI/180, la = p.lat*r, lo = p.lon*r, t = brg*r, dr = d/R;
+  const la2 = Math.asin(Math.sin(la)*Math.cos(dr) + Math.cos(la)*Math.sin(dr)*Math.cos(t));
+  const lo2 = lo + Math.atan2(Math.sin(t)*Math.sin(dr)*Math.cos(la), Math.cos(dr) - Math.sin(la)*Math.sin(la2));
+  return [la2/r, lo2/r];
+}
+function aroundPosition() {
+  return new Promise((res, rej) => {
+    if (lastPos) return res(lastPos);
+    if (!navigator.geolocation) return rej({ code: 2 });
+    navigator.geolocation.getCurrentPosition(p => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude }; res(lastPos); },
+      rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+  });
+}
+async function fetchAround(pos) {
+  const ctl = ('AbortController' in window) ? new AbortController() : null;
+  const tm = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
+  let r;
+  try { r = await fetch(WAPI + 'action=query&list=geosearch&gsradius=500&gslimit=50&gscoord=' + pos.lat.toFixed(5) + '%7C' + pos.lon.toFixed(5), ctl ? { signal: ctl.signal } : {}); }
+  finally { if (tm) clearTimeout(tm); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  aroundItems = ((j.query || {}).geosearch || []).map(g => ({ id: 'geo-' + g.pageid, title: g.title, lat: g.lat, lon: g.lon }));
+  aroundFetchedAt = Date.now(); aroundFetchPos = { lat: pos.lat, lon: pos.lon };
+}
+async function refreshAround(force) {
+  if (!aroundOpen) return;
+  const st = $('aroundStatus');
+  try {
+    const pos = await aroundPosition();
+    if (force || !aroundFetchPos || dist(aroundFetchPos, pos) > 80 || Date.now() - aroundFetchedAt > 180000) {
+      st.textContent = 'Recherche des lieux autour de vous…';
+      await fetchAround(pos);
+    }
+    renderAround();
+  } catch (e) {
+    st.textContent = e && e.code === 1
+      ? 'Localisation refusée : autorisez-la dans les réglages du navigateur pour utiliser « Autour de moi ».'
+      : (e && e.code === 3 ? 'Position GPS introuvable pour l’instant (délai dépassé). Appuyez sur Actualiser.' : 'Impossible de charger les lieux (connexion ou Wikipédia). Appuyez sur Actualiser.');
+  }
+}
+function setContextFromAround(it, text) {
+  const changed = !lastStop || lastStop.id !== it.id;
+  lastStop = { id: it.id, name: it.title, text: text || (lastStop && lastStop.id === it.id ? lastStop.text : ''), lat: it.lat, lon: it.lon };
+  if (changed) { $('qText').value = ''; }
+  updateAskLinks();
+}
+async function listenAround(it) {
+  const info = $('info'); info.hidden = false; info.textContent = 'Recherche sur Wikipédia : ' + it.title + '…';
+  try {
+    const res = await wikiExtract(it.title);
+    if (!res) { info.textContent = 'Pas de résumé Wikipédia disponible pour ' + it.title + '.'; setContextFromAround(it, ''); return; }
+    let text = cleanForSpeech(res.text);
+    if (text.length > 1800) text = text.slice(0, 1800).replace(/[^.]*$/, '');
+    setContextFromAround(it, text);
+    info.innerHTML = ''; const b = document.createElement('b'); b.textContent = res.title; info.appendChild(b);
+    info.appendChild(document.createTextNode(' · Wikipédia — '));
+    const a = document.createElement('a'); a.href = 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(res.title.replace(/ /g, '_'));
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'ouvrir l’article'; info.appendChild(a);
+    current = { id: it.id, name: res.title, text, lat: it.lat, lon: it.lon };
+    $('now').textContent = res.title + ' (autour de moi)'; $('stopBtn').hidden = false;
+    speak(res.title + '. ' + text, () => { current = null; $('stopBtn').hidden = true; $('now').textContent = 'En route…'; renderList(); });
+  } catch (e) {
+    info.textContent = 'Wikipédia ne répond pas (connexion ?). Réessayez dans un instant.';
+  }
+}
+function drawAroundOnMap(list) {
+  if (!map) return;
+  if (!aroundLayer) aroundLayer = L.layerGroup().addTo(map);
+  aroundLayer.clearLayers();
+  list.forEach((x, i) => {
+    L.circleMarker([x.it.lat, x.it.lon], { renderer: window.routeRenderer, radius: (vise && i === 0) ? 9 : 6, color: '#fff', weight: 2,
+      fillColor: '#d9822b', fillOpacity: 1 }).bindPopup(x.it.title).addTo(aroundLayer);
+  });
+  if (coneLayer) { map.removeLayer(coneLayer); coneLayer = null; }
+  if (vise && viseHeading !== null && lastPos) {
+    const pts = [[lastPos.lat, lastPos.lon]];
+    for (let a = -VISE_HALF; a <= VISE_HALF; a += 5) pts.push(destPoint(lastPos, viseHeading + a, VISE_R));
+    coneLayer = L.polygon(pts, { renderer: window.routeRenderer, color: '#d9822b', weight: 1, fillOpacity: .12, interactive: false }).addTo(map);
+  }
+}
+function renderAround() {
+  if (!aroundOpen) return;
+  aroundRenderAt = Date.now();
+  const st = $('aroundStatus'), ol = $('aroundList');
+  if (!lastPos) { st.textContent = 'En attente de votre position…'; return; }
+  const h = vise ? viseHeading : null;
+  let list = aroundItems.map(it => ({ it, d: dist(lastPos, it), b: bearingTo(lastPos, it) }));
+  if (h !== null) {
+    list = list.filter(x => x.d <= VISE_NEAR || (x.d <= VISE_R && Math.abs(relAngle(x.b, h)) <= VISE_HALF))
+               .map(x => ({ ...x, off: x.d <= VISE_NEAR ? 0 : Math.abs(relAngle(x.b, h)) }))
+               .sort((a, b) => (a.off - b.off) || (a.d - b.d));
+  } else {
+    list = list.filter(x => x.d <= AROUND_R).sort((a, b) => a.d - b.d);
+  }
+  list = list.slice(0, 12);
+  if (vise && h === null) st.textContent = 'Boussole en attente : bougez un peu le téléphone. En attendant, voici tout ce qui est autour de vous.';
+  else if (!list.length) st.textContent = h !== null ? 'Rien de répertorié dans cette direction jusqu’à ' + VISE_R + ' m. Tournez-vous un peu.' : 'Aucun lieu répertorié sur Wikipédia à moins de ' + AROUND_R + ' m.';
+  else st.textContent = h !== null ? 'Dans la direction visée (jusqu’à ' + VISE_R + ' m) : le plus dans l’axe en premier.' : list.length + (list.length > 1 ? ' lieux' : ' lieu') + ' à moins de ' + AROUND_R + ' m, du plus proche au plus loin.';
+  ol.innerHTML = '';
+  list.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (h !== null && i === 0 ? ' playing' : '');
+    const rot = h !== null ? relAngle(x.b, h) : x.b;
+    li.innerHTML = '<span class="arrow" aria-hidden="true">↑</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta"></div></div><div class="around-btns"></div>';
+    li.querySelector('.arrow').style.transform = 'rotate(' + Math.round(rot) + 'deg)';
+    li.querySelector('.stop-name').textContent = x.it.title;
+    li.querySelector('.stop-meta').textContent = fmt(x.d) + (h !== null ? (x.d <= VISE_NEAR ? ' · tout près' : ' · ' + (Math.abs(relAngle(x.b, h)) < 8 ? 'droit devant' : relAngle(x.b, h) < 0 ? 'un peu à gauche' : 'un peu à droite')) : ' · ' + cardinal(x.b));
+    const bt = li.querySelector('.around-btns');
+    const b1 = document.createElement('button'); b1.textContent = 'Écouter'; b1.onclick = () => listenAround(x.it); bt.appendChild(b1);
+    const a = document.createElement('a'); a.className = 'gbtn'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Google IA';
+    a.href = 'https://www.google.com/search?udm=50&q=' + encodeURIComponent('Je visite Nimègue (Nijmegen, Pays-Bas) à pied et je suis à environ ' + Math.round(x.d) + ' mètres de : ' + x.it.title + '. Qu’est-ce que c’est et qu’y a-t-il d’intéressant à savoir (histoire, architecture, anecdotes) ? Réponds en français, de façon précise et concise, en privilégiant les faits vérifiables.');
+    a.addEventListener('click', () => setContextFromAround(x.it, null));
+    bt.appendChild(a);
+    ol.appendChild(li);
+  });
+  drawAroundOnMap(list);
+}
+function onViseOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  const so = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : 0;
+  const first = viseHeading === null;
+  viseHeading = (h + so) % 360;
+  if (first || Date.now() - aroundRenderAt > 300) renderAround();
+  else if (!viseTimer) viseTimer = setTimeout(() => { viseTimer = null; renderAround(); }, 320);   // dernière position toujours affichée
+}
+async function toggleVise() {
+  vise = !vise;
+  $('viseBtn').setAttribute('aria-pressed', String(vise));
+  $('viseBtn').textContent = vise ? 'Je vise : activé' : 'Je vise';
+  if (vise) {
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') { $('aroundStatus').textContent = 'Accès à la boussole refusé : le mode « Je vise » ne peut pas fonctionner.'; }
+      }
+    } catch (e) {}
+    window.addEventListener('deviceorientation', onViseOrient);
+    window.addEventListener('deviceorientationabsolute', onViseOrient);
+  } else {
+    window.removeEventListener('deviceorientation', onViseOrient);
+    window.removeEventListener('deviceorientationabsolute', onViseOrient);
+    viseHeading = null;
+  }
+  renderAround();
+}
+function setAround(open) {
+  aroundOpen = open;
+  $('aroundBox').hidden = !open;
+  $('aroundBtn').textContent = open ? 'Fermer Autour de moi' : 'Autour de moi';
+  if (open) { $('askBox').hidden = true; $('aroundStatus').textContent = 'Recherche de votre position…'; refreshAround(true); setTimeout(() => $('aroundBox').scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }
+  else {
+    if (vise) toggleVise();
+    if (aroundLayer) aroundLayer.clearLayers();
+    if (coneLayer && map) { map.removeLayer(coneLayer); coneLayer = null; }
+  }
+}
+$('aroundBtn').onclick = () => setAround($('aroundBox').hidden);
+$('aroundClose').onclick = () => setAround(false);
+$('aroundRefresh').onclick = () => refreshAround(true);
+$('viseBtn').onclick = toggleVise;
+
+renderList();
+</script>
+</body>
+</html>
