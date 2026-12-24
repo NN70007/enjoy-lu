@@ -1,11 +1,11 @@
 // Décors : la mer (eau animée, ciel, fjord), les drakkars, la salle de sport viking
 import * as THREE from 'three';
 import { TEAM_COLORS } from './viking.js';
-import { toon, VCOL, bake, mergeColored, M4, woodTex, shieldTex, sailTex, glowSprite } from './gfx.js';
+import { toon, VCOL, VMETAL, bake, mergeColored, M4, woodTex, shieldTex, sailTex, glowSprite } from './gfx.js';
 
-const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const lam = (c, o = {}) => { if (o.map && !o.bumpMap) { o.bumpMap = o.map; o.bumpScale = 1.4; } return new THREE.MeshStandardMaterial({ color: c, roughness: 0.82, metalness: 0, ...o }); };
 const WOOD_D = 0x4e2e14, GOLDC = 0xe0b030;
-const GOLD = toon(GOLDC), BRONZE = toon(0xb07a3a), STONE = lam(0x6f7378, { flatShading: true });
+const GOLD = toon(GOLDC, { metalness: 0.9, roughness: 0.3 }), STONE = lam(0x6f7378, { flatShading: true });
 export const SUN_DIR = new THREE.Vector3(0.5, 0.42, -0.76).normalize();
 export const HORIZON = 0xf6dcb4;
 
@@ -48,7 +48,7 @@ function makeWater() {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uSunDir: { value: SUN_DIR },
-      uDeep: { value: new THREE.Color(0x0b5c8c) }, uShallow: { value: new THREE.Color(0x27b6c4) }, uSky: { value: new THREE.Color(0xbfe6ff) },
+      uDeep: { value: new THREE.Color(0x075f93) }, uShallow: { value: new THREE.Color(0x1fb0c4) }, uSky: { value: new THREE.Color(0xcfe9ff) },
       uSun: { value: new THREE.Color(0xfff2c8) }, uFog: { value: new THREE.Color(HORIZON) },
     },
     vertexShader: `uniform float uTime; varying vec3 vW; varying float vH; ${WAVE}
@@ -65,6 +65,7 @@ function makeWater() {
         float fr=pow(1.0-max(dot(n,v),0.0),4.0);
         vec3 col=mix(uDeep,uShallow,smoothstep(-0.11,0.13,vH));
         col=mix(col,uSky,fr*0.5);
+        col*=0.86+0.14*max(dot(n,uSunDir),0.0);
         float s=pow(max(dot(reflect(-v,n),uSunDir),0.0),220.0);
         col+=uSun*s*0.9;
         float f=sin(p.x*1.7+sin(p.y*1.3+uTime*0.6)*1.5)+sin(p.y*2.1+sin(p.x*1.1-uTime*0.5)*1.7);
@@ -78,7 +79,7 @@ function makeWater() {
   const m = new THREE.Mesh(geo, mat); m.frustumCulled = false;
   return m;
 }
-function makeSky() {
+export function makeSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { uSunDir: { value: SUN_DIR }, uTop: { value: new THREE.Color(0x2f6fd0) }, uMid: { value: new THREE.Color(0x8fc4f0) }, uHor: { value: new THREE.Color(HORIZON) }, uSun: { value: new THREE.Color(0xfff0c0) } },
@@ -355,11 +356,12 @@ export function buildHall() {
 }
 
 const GONG_DEFS = [
-  { key: 'crew-', label: 'ÉQUIPAGE −', a: -50, r: 0.2 },
-  { key: 'crew+', label: 'ÉQUIPAGE +', a: -80, r: 0.2 },
-  { key: 'bots', label: 'ROBOTS', a: -110, r: 0.2 },
-  { key: 'voice', label: 'VOIX', a: -140, r: 0.2 },
-  { key: 'go', label: 'DÉPART !', a: 50, r: 0.3, gold: true },
+  { key: 'table', label: 'TABLE AUX BOUTONS', a: -50, r: 0.27, gold: true },
+  { key: 'crew-', label: 'ÉQUIPAGE −', a: -82, r: 0.19 },
+  { key: 'crew+', label: 'ÉQUIPAGE +', a: -108, r: 0.19 },
+  { key: 'bots', label: 'ROBOTS', a: -134, r: 0.19 },
+  { key: 'voice', label: 'VOIX', a: -160, r: 0.19 },
+  { key: 'go', label: 'DÉPART DRAKKARS', a: 50, r: 0.3, gold: true },
   { key: 'dummy', label: 'NOUVEL ENNEMI', a: 82, r: 0.2 },
   { key: 'level', label: 'FORCE ROBOTS', a: 112, r: 0.2 },
   { key: 'gore', label: 'GORE', a: 142, r: 0.2 },
@@ -379,13 +381,13 @@ export function buildSpot() {
       [new THREE.TorusGeometry(d.r * 0.6, 0.008, 4, 16), d.gold ? 0xb88a20 : 0x8a5a2a, M4(0, 0, 0.016)],
       [new THREE.SphereGeometry(d.r * 0.3, 8, 6), d.gold ? 0xfff0a0 : GOLDC, M4(0, 0, 0.02, 0, 0, 0, 1, 1, 0.4)],
     ]);
-    const disc = new THREE.Mesh(dg, VCOL); holder.add(disc);
+    const disc = new THREE.Mesh(dg, VMETAL); holder.add(disc);
     const fr = [];
     for (const s of [-1, 1]) fr.push([new THREE.CylinderGeometry(0.028, 0.034, y + d.r + 0.15, 6), WOOD_D, M4(s * (d.r + 0.08), -(y - (d.r + 0.15)) / 2, 0)]);
     fr.push([new THREE.BoxGeometry(d.r * 2 + 0.26, 0.05, 0.05), WOOD_D, M4(0, d.r + 0.12, 0)]);
     for (const s of [-1, 1]) fr.push([new THREE.CylinderGeometry(0.006, 0.006, 0.1, 4), 0xd8c8a0, M4(s * d.r * 0.5, d.r + 0.05, 0)]);
     holder.add(new THREE.Mesh(bake(fr), VCOL));
-    const lb = new Board(0.62, 0.15, 512, 124); lb.set([{ t: d.label, size: 62, color: d.gold ? '#ffe680' : '#f4e6c4' }]); lb.mesh.position.set(0, -d.r - 0.14, 0.03); holder.add(lb.mesh);
+    const lb = new Board(0.62, 0.15, 512, 124); lb.set([{ t: d.label, size: d.label.length > 13 ? 46 : 62, color: d.gold ? '#ffe680' : '#f4e6c4' }]); lb.mesh.position.set(0, -d.r - 0.14, 0.03); holder.add(lb.mesh);
     g.add(holder);
     gongs.push({ key: d.key, holder, disc, r: d.r, cool: 0, wob: 0, label: lb, name: d.label, gold: !!d.gold });
   }

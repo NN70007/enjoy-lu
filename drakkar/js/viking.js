@@ -2,7 +2,7 @@
 // Pour rester fluide dans le casque, chaque partie fixe est fusionnée en un seul maillage coloré.
 import * as THREE from 'three';
 import { sfx } from './audio.js';
-import { toon, VCOL, VCOL2, bake, M4, shieldTex } from './gfx.js';
+import { toon, VCOL, VCOL2, VMETAL, bake, M4, shieldTex } from './gfx.js';
 
 export const PADDLE_LEN = 1.5;
 export const TEAM_COLORS = [0x2a62c9, 0xc9382a];
@@ -10,7 +10,7 @@ const HAIR = [0xd8962a, 0xb5651d, 0xe9e2d2, 0x8a3b12, 0x3a2a1a, 0xe07020];
 const IRIS = [0x3a7ad0, 0x5a3a1a, 0x3a9a5a, 0x6a6a7a];
 const SKIN = 0xf2b98f, METAL = 0xa9b4be, GOLD = 0xe0b030, IVORY = 0xf4ecd4, LEATHER = 0x4a3020, WOOD = 0x8b5a2b;
 const M = {
-  white: toon(0xffffff), black: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+  white: toon(0xffffff, { roughness: 0.25 }), black: new THREE.MeshBasicMaterial({ color: 0x111111 }),
   bump: toon(0xe0506a), purple: toon(0x4a2a6a), gore: new THREE.MeshBasicMaterial({ color: 0xb00012 }),
   bruise: toon(0x5a3a7a), ivory: toon(IVORY),
 };
@@ -49,6 +49,7 @@ const G = {
     [S(0.05, 8, 6), GOLD, M4(0, 0.03, -0.312, 0, 0, 0, 1, 1, 0.5)],
   ]),
   pauldron: bake([[new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), METAL, null], [new THREE.TorusGeometry(0.15, 0.02, 5, 12), GOLD, M4(0, 0, 0, Math.PI / 2)], [new THREE.ConeGeometry(0.03, 0.09, 6), GOLD, M4(0, 0.17, 0)]]),
+  fist: bake([[S(0.062, 10, 8), SKIN, null]]),
   shield: (() => { const g = C(0.3, 0.3, 0.04, 18); g.rotateX(Math.PI / 2); return g; })(),
 };
 
@@ -103,7 +104,7 @@ export function makeNameTag(text, color = '#ffffff') {
 }
 
 const shieldMats = {};
-function shieldMat(team, variant) { const k = team + '_' + (variant % 3); return shieldMats[k] || (shieldMats[k] = new THREE.MeshLambertMaterial({ map: shieldTex(TEAM_COLORS[team], variant) })); }
+function shieldMat(team, variant) { const k = team + '_' + (variant % 3); return shieldMats[k] || (shieldMats[k] = new THREE.MeshStandardMaterial({ map: shieldTex(TEAM_COLORS[team], variant), roughness: 0.6, metalness: 0.15 })); }
 
 export class Viking {
   constructor({ team = 0, name = '', seed = 0 } = {}) {
@@ -149,7 +150,7 @@ export class Viking {
     }
     // casque (peut s'envoler d'un coup de pagaie) et cornes (peuvent casser)
     this.helmet = new THREE.Group();
-    const helm = new THREE.Mesh(G.helmet, VCOL); helm.castShadow = true; this.helmet.add(helm);
+    const helm = new THREE.Mesh(G.helmet, VMETAL); helm.castShadow = true; this.helmet.add(helm);
     this.horns = [];
     for (const s of [-1, 1]) { const horn = new THREE.Mesh(G.horn, VCOL2); horn.position.set(s * 0.185, 0.13, 0); horn.rotation.z = -s * 0.62; horn.scale.x = s; this.helmet.add(horn); this.horns.push(horn); }
     h.add(this.helmet);
@@ -173,9 +174,9 @@ export class Viking {
     const bm = new THREE.Mesh(bake(body), VCOL); bm.castShadow = true; t.add(bm);
     this.neck = new THREE.Mesh(G.neck, M.gore); this.neck.position.y = 0.33; this.neck.visible = false; t.add(this.neck);
     // armure : épaulières, plastron, bouclier dans le dos — chaque pièce saute sous les coups
-    const plate = new THREE.Mesh(G.chestPlate, VCOL2); plate.position.set(0, -0.01, 0);
-    const pl = new THREE.Mesh(G.pauldron, VCOL2); pl.position.set(-0.27, 0.26, 0); pl.rotation.z = 0.45;
-    const pr = new THREE.Mesh(G.pauldron, VCOL2); pr.position.set(0.27, 0.26, 0); pr.rotation.z = -0.45;
+    const plate = new THREE.Mesh(G.chestPlate, VMETAL); plate.position.set(0, -0.01, 0);
+    const pl = new THREE.Mesh(G.pauldron, VMETAL); pl.position.set(-0.27, 0.26, 0); pl.rotation.z = 0.45;
+    const pr = new THREE.Mesh(G.pauldron, VMETAL); pr.position.set(0.27, 0.26, 0); pr.rotation.z = -0.45;
     const sh = new THREE.Mesh(G.shield, shieldMat(team, sd)); sh.position.set(0, 0, 0.31);
     this.armor = [pl, plate, pr, sh];
     for (const a of this.armor) { a.castShadow = true; t.add(a); }
@@ -188,6 +189,7 @@ export class Viking {
     // ---- mains + pagaies, bras
     this.hands = [makePaddle(), makePaddle()];
     this.root.add(this.hands[0], this.hands[1]);
+    this.fists = this.hands.map((hd) => { const f = new THREE.Mesh(G.fist, VCOL); f.visible = false; hd.add(f); return f; });
     this.arms = [makeArm(this.tunicMat), makeArm(this.tunicMat)];
     for (const a of this.arms) this.root.add(a.up, a.fore);
 
@@ -221,6 +223,15 @@ export class Viking {
       poseArm(this.arms[i], _as, this.hands[i].position, sg * c, -sg * s);
     }
   }
+  // sans pagaies (jeu de la table) : on ne garde que les poings
+  setTools(on) { for (let i = 0; i < 2; i++) { this.hands[i].children[0].visible = on; this.hands[i].children[1].visible = on; this.fists[i].visible = !on; } }
+  // chute à la verticale (trappe)
+  drop(fx, onSplash) {
+    if (this.dying >= 0 || !this.alive) return;
+    this.alive = false; this.dying = 0; this.dropMode = true; this.onSplash = onSplash || null; this.tag.visible = false;
+    this.base = this.cur.map(o => o.position.clone()); this.baseT = this.torso.position.clone();
+    if (fx) sfx.scream();
+  }
   setArmsVisible(v) { for (const a of this.arms) a.up.visible = a.fore.visible = v; }
 
   headPos(out) { return this.head.getWorldPosition(out); }
@@ -251,7 +262,7 @@ export class Viking {
         if (helmOn) {
           this.helmet.visible = false;
           if (fx) {
-            const g = new THREE.Group(); g.add(new THREE.Mesh(G.helmet, VCOL));
+            const g = new THREE.Group(); g.add(new THREE.Mesh(G.helmet, VMETAL));
             this.horns.forEach((hn) => { if (hn.visible) { const c = new THREE.Mesh(G.horn, VCOL2); c.position.copy(hn.position); c.rotation.copy(hn.rotation); c.scale.copy(hn.scale); g.add(c); } });
             fx.addDebris(g, hp, new THREE.Vector3(d.x * 2.5 + (Math.random() - 0.5) * 2, 4.2, d.z * 2.5 + (Math.random() - 0.5) * 2), 26, 0.15);
             fx.sparks(hp, 16); sfx.clang();
@@ -339,6 +350,18 @@ export class Viking {
   _dieStep(dt) {
     this.dying += dt;
     const t = this.dying;
+    if (this.dropMode) {
+      const y = -4.9 * t * t;
+      this.torso.position.copy(this.baseT); this.torso.position.y += y; this.torso.rotation.x = Math.min(0.9, t * 0.8);
+      for (let i = 0; i < 3; i++) { this.cur[i].position.copy(this.base[i]); this.cur[i].position.y += y + (i > 0 ? Math.min(0.5, t * 1.6) : 0); }
+      this._arms(this.torso.rotation.y);
+      if (this.torsoPos(_v).y < 0.25 || t > 2.5) {
+        this.dying = -1; this.dropMode = false;
+        this.torso.visible = this.head.visible = this.hands[0].visible = this.hands[1].visible = false; this.setArmsVisible(false);
+        if (this.onSplash) this.onSplash(this.torsoPos(new THREE.Vector3()));
+      }
+      return;
+    }
     const off = _v.set(this.fallSide * 1.15 * Math.min(1, t / 0.9), 0.5 * t - 2.4 * t * t, 0);
     const headAttached = this.head.parent === this.root;
     this.torso.position.copy(this.baseT).add(off);
@@ -357,7 +380,7 @@ export class Viking {
     if (fx && fx.removeDebris) fx.removeDebris(this.head);
     if (this.head.parent !== this.root) this.root.add(this.head);
     this.head.scale.setScalar(1); this.head.rotation.set(0, 0, 0);
-    this.alive = true; this.dying = -1; this.hp = this.max;
+    this.alive = true; this.dying = -1; this.dropMode = false; this.hp = this.max; this.torso.rotation.set(0, 0, 0);
     this.head.visible = this.torso.visible = this.hands[0].visible = this.hands[1].visible = true;
     this.torso.rotation.set(0, 0, 0); this.setArmsVisible(true);
     this.neck.visible = false; this.nosebleed.visible = false; this.tag.visible = true; this.helmet.visible = true;

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { FX } from './fx.js';
 import { initAudio, sfx, seaAmbience, audioStream } from './audio.js';
 import { Viking, PADDLE_LEN, makePaddle, quatFromDir, makeArm, poseArm } from './viking.js';
-import { Board, buildSea, Boat, DECK_Y, buildHall, buildSpot, spotTransform, TROUGH, SUN_DIR, HORIZON } from './world.js';
+import { createTable } from './table.js';
+import { Board, buildSea, Boat, DECK_Y, buildHall, buildSpot, spotTransform, TROUGH, SUN_DIR, HORIZON, makeSky } from './world.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion;
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 try { renderer.xr.setFoveation(1); } catch (e) {}
 document.body.appendChild(renderer.domElement);
 
@@ -30,6 +31,9 @@ const sunL = new THREE.DirectionalLight(0xffe6b8, 2.7); sunL.position.copy(SUN_D
 sunL.shadow.mapSize.set(1024, 1024); sunL.shadow.bias = -0.0008; sunL.shadow.normalBias = 0.03;
 { const c = sunL.shadow.camera; c.left = -8; c.right = 8; c.top = 8; c.bottom = -8; c.near = 5; c.far = 90; c.updateProjectionMatrix(); }
 const gfx = { shadows: true, slow: 0, fps: 72, warned: false };
+// le ciel sert aussi de reflet sur les casques et les armures
+let envTex = null;
+try { const pm = new THREE.PMREMGenerator(renderer); const es = new THREE.Scene(); es.add(makeSky()); envTex = pm.fromScene(es, 0, 1, 1000).texture; pm.dispose(); } catch (e) { envTex = null; }
 function shadowFocus(x, z) { sunL.target.position.set(x, 0, z); sunL.position.set(x + SUN_DIR.x * 40, SUN_DIR.y * 40, z + SUN_DIR.z * 40); }
 
 const hallG = buildHall(); scene.add(hallG);
@@ -41,10 +45,12 @@ function setEnv(mode) {
   fx.mode = mode;
   if (mode === 'sea') {
     scene.background = new THREE.Color(HORIZON); scene.fog = new THREE.Fog(HORIZON, 70, 270);
-    hemi.intensity = 1.5; hemi.color.set(0xd6e6ff); hemi.groundColor.set(0x8a7456); sunL.intensity = 2.7; sunL.castShadow = gfx.shadows;
+    hemi.intensity = 0.75; hemi.color.set(0xd6e6ff); hemi.groundColor.set(0x8a7456); sunL.intensity = 3.4; sunL.castShadow = gfx.shadows;
+    scene.environment = envTex; scene.environmentIntensity = 0.75;
   } else {
     scene.background = new THREE.Color(0x120a05); scene.fog = null;
-    hemi.intensity = 1.55; hemi.color.set(0xfff0dc); hemi.groundColor.set(0x6a5038); sunL.intensity = 0; sunL.castShadow = false;
+    hemi.intensity = 1.5; hemi.color.set(0xfff0dc); hemi.groundColor.set(0x6a5038); sunL.intensity = 0; sunL.castShadow = false;
+    scene.environment = envTex; scene.environmentIntensity = 0.22;
   }
   hallG.visible = mode === 'hall'; seaG.visible = mode === 'sea';
   seaAmbience(mode === 'sea');
@@ -55,10 +61,10 @@ const hands = [new THREE.Object3D(), new THREE.Object3D()];
 const paddles = [makePaddle(), makePaddle()];
 hands.forEach((h, i) => { h.add(paddles[i]); rig.add(h); });
 // mes propres bras (des épaules estimées sous la tête jusqu'aux mains)
-const myArms = [0, 1].map(() => { const a = makeArm(new THREE.MeshLambertMaterial({ color: 0x8a6a4a })); rig.add(a.up, a.fore, a.el); return a; });
+const myArms = [0, 1].map(() => { const a = makeArm(new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.75 })); rig.add(a.up, a.fore, a.el); return a; });
 const _sh = new V3(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
 function updateMyArms() {
-  const show = paddles[0].visible && !S.spec;
+  const show = (paddles[0].visible || (S.mode === 'table' && !table.T.out && table.T.my >= 0)) && !S.spec;
   _ey.setFromQuaternion(camera.quaternion); const c = Math.cos(_ey.y), s = Math.sin(_ey.y);
   for (let i = 0; i < 2; i++) {
     const a = myArms[i], sg = i ? 1 : -1; a.up.visible = a.fore.visible = a.el.visible = show; if (!show) continue;
@@ -144,9 +150,9 @@ function placeSpot() {
 function updateBoard() {
   const st = S.st; if (!st) return;
   const s = st.settings;
-  let status = S.solo ? 'Mode solo contre les robots — frappe le gong DÉPART' : (S.p2p ? 'Salon « ' + ROOM + ' » — frappe le gong DÉPART' : 'Frappe le gong DÉPART pour lancer la partie'), col = '#ffe680';
+  let status = S.solo ? 'Mode solo contre les robots — frappe un gong doré' : (S.p2p ? 'Salon « ' + ROOM + ' » — frappe un gong doré' : 'Frappe un gong doré : DRAKKARS ou TABLE AUX BOUTONS'), col = '#ffe680';
   if (st.phase === 'count') { status = 'Départ imminent… (refrappe DÉPART pour annuler)'; col = '#ff9a5a'; }
-  else if (st.phase === 'match' || st.phase === 'end') { status = 'Partie en cours — tu joues la prochaine'; col = '#9fd0ff'; }
+  else if (st.phase === 'match' || st.phase === 'end' || st.phase === 'table' || st.phase === 'tend') { status = 'Partie en cours — tu joues la prochaine'; col = '#9fd0ff'; }
   const names = st.players.map(p => p.name + (p.id === S.id ? ' (toi)' : '')).join(', ');
   spot.board.set([
     { t: 'DRAKKAR BASTON', size: 66, color: '#ffd76a' },
@@ -235,7 +241,7 @@ function onMsg(m) {
     case 'state': onState(m); break;
     case 'p': {
       const info = S.peers.get(m.id) || {}; info.par = m.par; info.at = T; S.peers.set(m.id, info);
-      const vk = m.par === 'm' ? S.vikings.get('p' + m.id) : S.hallAv.get(m.id);
+      const vk = m.par === 'm' ? S.vikings.get('p' + m.id) : (m.par === 't' ? table.T.vik.get('p' + m.id) : S.hallAv.get(m.id));
       if (vk && vk.alive) vk.setPose(m.a);
       break;
     }
@@ -245,6 +251,8 @@ function onMsg(m) {
     case 'dmg': onDmg(m); break;
     case 'fall': onFall(m); break;
     case 'rtc': onRtc(m.from, m.d); break;
+    case 'tpress': table.onPress(m); break;
+    case 'tres': table.onRes(m); break;
   }
 }
 S.peers = new Map();
@@ -264,10 +272,14 @@ function onState(st) {
     if (S.started) helloVoice(p.id);
   }
   for (const [id, vk] of S.hallAv) if (!ids.has(id)) { vk.dispose(); S.hallAv.delete(id); dropPeer(id); }
-  if (st.matchNo !== S.matchNo && (st.phase === 'match' || st.phase === 'end')) {
+  if (st.matchNo !== S.matchNo && (st.phase === 'match' || st.phase === 'end' || st.phase === 'table' || st.phase === 'tend')) {
     S.matchNo = st.matchNo;
     if (st.phase === 'match' && (S.spec || st.roster.some(v => v.id === 'p' + S.id))) beginMatch(st);
+    if (st.phase === 'table' && st.tbl && (S.spec || st.tbl.seats.some(v => v.id === 'p' + S.id))) table.begin(st);
   }
+  if (S.mode === 'table') table.onState(st);
+  if (st.phase === 'tend' && prev && prev.phase === 'table' && S.mode === 'table') table.end(st);
+  if (st.phase === 'hall' && S.mode === 'table') table.leave();
   if (st.phase === 'end' && prev && prev.phase === 'match' && S.mode === 'match') endMatch(st);
   if (st.phase === 'hall' && S.mode === 'match') leaveMatch();
   if (st.phase === 'count' && (!prev || prev.phase !== 'count')) { S.countEnd = T + st.countMs / 1000; S.lastCount = -1; }
@@ -318,15 +330,16 @@ function beginMatch(st) {
   });
 }
 
-function leaveMatch() {
-  fadeThen(() => {
+function returnToHall() {
     clearMatch();
     S.mode = 'hall'; S.alive = false; S.team = -1; S.spectator = false; raft.visible = false;
     mini.root.visible = false; hpBar.visible = false; paddles.forEach(p => { p.visible = !S.spec; });
     if (S.spec) { scene.add(rig); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); cam.idx = 0; } else { hallG.add(rig); placeSpot(); }
     setEnv('hall'); updateBoard();
-  });
 }
+function leaveMatch() { fadeThen(returnToHall); }
+const table = createTable({ S, rig, camera, hands, fx, seaG, scene, send: (o) => send(o), setHud, pulse, fadeThen, clearMatch, setEnv, shadowFocus, paddles, mini, hpBar, raft, returnToHall, flash: (c, o) => { flashS.visible = true; flashS.material.color.set(c); flashS.material.opacity = o; } });
+window.__game.table = table;
 
 function endMatch(st) {
   S.ended = true;
@@ -443,9 +456,10 @@ function voiceVolumes() {
   for (const [pid, e] of rtc.pcs) {
     if (!e.audio) continue;
     const info = S.peers.get(pid);
-    const vk = info && info.par === 'm' ? S.vikings.get('p' + pid) : S.hallAv.get(pid);
+    const vk = info && info.par === 'm' ? S.vikings.get('p' + pid) : (info && info.par === 't' ? table.T.vik.get('p' + pid) : S.hallAv.get(pid));
     let vol = 0.3;
-    if (vk && vk.root.visible && vk.root.parent && vk.root.parent.visible !== false && ((info.par === 'm') === (S.mode === 'match'))) { vk.headPos(_b); vol = clamp(1.25 / (1 + _a.distanceTo(_b) * 0.16), 0.18, 1); }
+    const here = S.mode === 'match' ? 'm' : (S.mode === 'table' ? 't' : 'h');
+    if (vk && vk.root.visible && vk.root.parent && vk.root.parent.visible !== false && info.par === here) { vk.headPos(_b); vol = clamp(1.25 / (1 + _a.distanceTo(_b) * 0.16), 0.18, 1); }
     e.audio.volume = vol;
   }
 }
@@ -517,7 +531,8 @@ document.addEventListener('keydown', (e) => {
   if (S.spec) { camKey(e); return; }
   if (!S.started || S.xr || e.repeat) return;
   if (S.mode === 'hall') {
-    if (e.code === 'Enter') send({ t: 'go' });
+    if (e.code === 'Enter') send({ t: 'go', mode: 'boats' });
+    else if (e.code === 'KeyT') send({ t: 'go', mode: 'table' });
     else if (e.code === 'Digit1' || e.code === 'Minus') send({ t: 'set', k: 'crew', v: -1 });
     else if (e.code === 'Digit2' || e.code === 'Equal') send({ t: 'set', k: 'crew', v: 1 });
     else if (e.code === 'KeyR') send({ t: 'set', k: 'bots' });
@@ -525,6 +540,7 @@ document.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyG') send({ t: 'set', k: 'gore' });
     else if (e.code === 'KeyN') respawnDummy();
   }
+  if (S.mode === 'table') table.key(e.code);
   if (e.code === 'KeyV') toggleVoice();
 });
 document.addEventListener('keyup', (e) => { K.keys[e.code] = false; });
@@ -566,7 +582,8 @@ function gongAction(key) {
     case 'bots': send({ t: 'set', k: 'bots' }); break;
     case 'level': send({ t: 'set', k: 'level' }); break;
     case 'gore': send({ t: 'set', k: 'gore' }); break;
-    case 'go': send({ t: 'go' }); break;
+    case 'go': send({ t: 'go', mode: 'boats' }); break;
+    case 'table': send({ t: 'go', mode: 'table' }); break;
     case 'dummy': respawnDummy(); break;
     case 'voice': toggleVoice(); break;
   }
@@ -845,6 +862,7 @@ const VIEWS = { first: '1re personne', third: '3e personne', front: 'Selfie de f
 function camTargets() {
   const out = [];
   if (S.mode === 'match') { for (const [id, vk] of S.vikings) { if (vk.alive) { const v = S.st.roster.find(x => x.id === id); out.push({ vk, name: v ? v.name : id, human: v && v.human }); } } out.sort((a, b) => (b.human ? 1 : 0) - (a.human ? 1 : 0)); }
+  else if (S.mode === 'table') { for (const s of table.T.seats) { const vk = table.T.vik.get(s.id); if (vk && vk.alive) out.push({ vk, name: s.name, human: s.human }); } }
   else for (const [pid, vk] of S.hallAv) { if (vk.root.visible) { const p = S.st && S.st.players.find(x => x.id === pid); out.push({ vk, name: p ? p.name : 'Viking', human: true }); } }
   return out;
 }
@@ -852,6 +870,7 @@ const _ch = new V3(), _cf = new V3(), _cq = new Q4(), _cp = new V3(), _cl = new 
 function specFrame(dt, t) {
   scene.updateMatrixWorld();
   if (S.mode === 'hall') { for (const [pid, vk] of S.hallAv) { const info = S.peers.get(pid); vk.root.visible = !!(info && info.par === 'h' && t - info.at < 3); vk.update(dt); } }
+  else if (S.mode === 'table') table.step(dt, t);
   else { for (let tm = 0; tm < 2; tm++) if (S.boats[tm]) S.boats[tm].step(dt, false); for (const vk of S.vikings.values()) vk.update(dt); }
   const list = camTargets();
   const tg = list.length ? list[((cam.idx % list.length) + list.length) % list.length] : null;
@@ -865,6 +884,7 @@ function specFrame(dt, t) {
   if (view === 'wide') {
     cam.orbit += dt * 0.12;
     let cx = 0, cz = 0, r = 6.5, h = 2.8, ly = 1.3;
+    if (S.mode === 'table') { r = table.T.R + 5.5; h = 5.2; ly = 3.2; }
     if (S.mode === 'match' && S.boats[0] && S.boats[1]) { cx = (S.boats[0].x + S.boats[1].x) / 2; cz = (S.boats[0].z + S.boats[1].z) / 2; r = 4.6 + Math.hypot(S.boats[0].x - S.boats[1].x, S.boats[0].z - S.boats[1].z) * 0.5; h = 2.3 + r * 0.1; }
     _cp.set(cx + Math.cos(cam.orbit) * r, h, cz + Math.sin(cam.orbit) * r); _cl.set(cx, ly, cz);
   } else {
@@ -936,15 +956,15 @@ $('btnCam').addEventListener('click', startCamera);
 // ---------------------------------------------------------------- envoi de ma pose
 const _im = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _pp = new V3(), _pq = new Q4(), _ps = new V3();
 function sendPose() {
-  if (S.spectator || (S.mode === 'match' && !S.alive)) return;
-  const frame = S.mode === 'match' ? S.boats[S.team] && S.boats[S.team].group : hallG; if (!frame) return;
+  if (S.spectator || (S.mode === 'match' && !S.alive) || (S.mode === 'table' && (table.T.out || table.T.my < 0))) return;
+  const frame = S.mode === 'match' ? S.boats[S.team] && S.boats[S.team].group : (S.mode === 'table' ? seaG : hallG); if (!frame) return;
   _im.copy(frame.matrixWorld).invert();
   const a = [];
   for (const o of [camera, hands[0], hands[1]]) {
     _pm.multiplyMatrices(_im, o.matrixWorld).decompose(_pp, _pq, _ps);
     a.push(+_pp.x.toFixed(3), +_pp.y.toFixed(3), +_pp.z.toFixed(3), +_pq.x.toFixed(4), +_pq.y.toFixed(4), +_pq.z.toFixed(4), +_pq.w.toFixed(4));
   }
-  send({ t: 'p', a, par: S.mode === 'match' ? 'm' : 'h' });
+  send({ t: 'p', a, par: S.mode === 'match' ? 'm' : (S.mode === 'table' ? 't' : 'h') });
 }
 
 // ---------------------------------------------------------------- boucle
@@ -964,14 +984,15 @@ function frame() {
       hallStep(dt, t);
       for (const [pid, vk] of S.hallAv) { const info = S.peers.get(pid); vk.root.visible = !!(info && info.par === 'h' && t - info.at < 3); vk.update(dt); }
       vig.visible = false;
-    } else matchStep(dt, t);
+    } else if (S.mode === 'table') { table.step(dt, t); vig.visible = false; }
+    else matchStep(dt, t);
     netAcc.pose += dt; if (netAcc.pose > 0.05) { netAcc.pose = 0; sendPose(); }
     voiceT += dt; if (voiceT > 0.5) { voiceT = 0; voiceVolumes(); }
     boardT += dt; if (boardT > 0.5 && S.mode === 'hall') { boardT = 0; updateBoard(); }
     // compte à rebours
     if (S.st && S.st.phase === 'count') {
       const n = Math.ceil(S.countEnd - t);
-      if (n !== S.lastCount && n > 0) { S.lastCount = n; sfx.drum(); setHud([{ t: 'Départ dans ' + n + '…', size: 110, color: '#ffd76a' }], 1.2); }
+      if (n !== S.lastCount && n > 0) { S.lastCount = n; sfx.drum(); setHud([{ t: (S.st.nextMode === 'table' ? 'Table aux boutons dans ' : 'Départ dans ') + n + '…', size: 96, color: '#ffd76a' }], 1.2); }
     }
   }
   if (S.mode === 'hall') hallG.userData.tick(t);

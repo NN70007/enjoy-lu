@@ -13,6 +13,7 @@ export function createGame(io) {
   const all = new Map(); // id -> {id, name, spot, spec, lastHit}
   const settings = { crew: 1, bots: true, level: 1, gore: true };
   let phase = 'hall', roster = [], owners = [0, 0], crewSize = 1, winner = -1, countEnd = 0, timer = null, tally = {}, matchNo = 0;
+  let tbl = null, ttimer = null, nextMode = 'boats';
 
   const humans = () => [...all.values()].filter(p => !p.spec).sort((a, b) => a.id - b.id);
   function pubState() {
@@ -20,7 +21,8 @@ export function createGame(io) {
       t: 'state', phase, settings, crewSize, winner, matchNo,
       countMs: phase === 'count' ? Math.max(0, countEnd - Date.now()) : 0,
       players: humans().map(p => ({ id: p.id, name: p.name, spot: p.spot })),
-      roster, owners, tally,
+      roster, owners, tally, nextMode,
+      tbl: tbl && { round: tbl.round, stage: tbl.stage, ms: Math.max(0, tbl.deadline - Date.now()), winner: tbl.winner || null, seats: tbl.seats.map(s => ({ id: s.id, name: s.name, human: s.human, pid: s.pid, alive: s.alive, shield: s.shield, pressed: s.pressed })) },
     };
   }
   function broadcast(obj, exceptId) { for (const p of all.values()) if (p.id !== exceptId) io.send(p.id, obj); }
@@ -54,7 +56,71 @@ export function createGame(io) {
     tally = {}; winner = -1; matchNo++; phase = 'match';
     computeOwners(); pushState();
   }
-  function toHall() { timer = null; phase = 'hall'; roster = []; winner = -1; pushState(); }
+  function toHall() { timer = null; clearTimeout(ttimer); ttimer = null; tbl = null; phase = 'hall'; roster = []; winner = -1; pushState(); }
+
+  // ------------------------------------------------------------ la table aux boutons rouges
+  // Chacun est assis sur une chaise au-dessus de l'eau. À chaque manche, on appuie sur un de ses boutons :
+  // rien, un bouclier (annule une chute), la foudre (fait tomber un autre joueur) ou la trappe. Le dernier assis gagne.
+  const seatOf = (id) => tbl.seats.find(s => s.id === id);
+  function startTable() {
+    timer = null;
+    const hs = humans().slice(0, 8);
+    if (!hs.length) { phase = 'hall'; return; }
+    const seats = hs.map(p => ({ id: 'p' + p.id, name: p.name, human: true, pid: p.id, alive: true, shield: false, pressed: false, b: -1 }));
+    const want = Math.min(8, settings.bots ? Math.max(4, seats.length) : Math.max(2, seats.length));
+    let b = Math.floor(Math.random() * BOT_NAMES.length), k = 0;
+    while (seats.length < want) seats.push({ id: 't' + (k++), name: BOT_NAMES[b++ % BOT_NAMES.length], human: false, pid: 0, alive: true, shield: false, pressed: false, b: -1 });
+    for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
+    tbl = { round: 0, seats, deadline: 0, stage: 'pick', winner: null };
+    roster = []; winner = -1; tally = {}; matchNo++; phase = 'table';
+    nextRound();
+  }
+  function nextRound() {
+    if (phase !== 'table' || !tbl) return;
+    tbl.round++; tbl.stage = 'pick'; tbl.deadline = Date.now() + 9000;
+    for (const s of tbl.seats) { s.pressed = false; s.b = -1; }
+    const r = tbl.round;
+    for (const s of tbl.seats) if (s.alive && !s.human) setTimeout(() => { if (phase === 'table' && tbl && tbl.round === r && tbl.stage === 'pick' && s.alive && !s.pressed) press(s, Math.floor(Math.random() * 3)); }, 1300 + Math.random() * 5200);
+    clearTimeout(ttimer); ttimer = setTimeout(resolveRound, 9000);
+    pushState();
+  }
+  function press(s, b) {
+    s.pressed = true; s.b = Math.max(0, Math.min(2, b | 0));
+    broadcast({ t: 'tpress', id: s.id, b: s.b });
+    if (tbl.seats.every(x => !x.alive || x.pressed)) { clearTimeout(ttimer); ttimer = setTimeout(resolveRound, 1000); }
+  }
+  function resolveRound() {
+    if (phase !== 'table' || !tbl || tbl.stage !== 'pick') return;
+    tbl.stage = 'reveal';
+    const alive = tbl.seats.filter(s => s.alive);
+    const pFall = Math.min(0.55, 0.2 + tbl.round * 0.05);
+    const res = [];
+    for (const s of alive) {
+      if (!s.pressed) { s.pressed = true; s.b = Math.floor(Math.random() * 3); }
+      const r = Math.random();
+      res.push({ id: s.id, b: s.b, out: r < pFall ? 'fall' : (r < pFall + 0.16 ? 'shield' : (r < pFall + 0.36 ? 'zap' : 'none')), target: null });
+    }
+    for (const r of res) if (r.out === 'shield') seatOf(r.id).shield = true;
+    const falling = new Set();
+    for (const r of res) if (r.out === 'zap') { const others = alive.filter(s => s.id !== r.id); if (others.length) { r.target = others[Math.floor(Math.random() * others.length)].id; falling.add(r.target); } }
+    for (const r of res) if (r.out === 'fall') falling.add(r.id);
+    const fell = [], saved = [];
+    for (const id of falling) { const s = seatOf(id); if (s.shield) { s.shield = false; saved.push(id); } else { s.alive = false; fell.push(id); } }
+    let revived = false;
+    if (!tbl.seats.some(s => s.alive)) { revived = true; for (const id of fell) seatOf(id).alive = true; } // tous tombés ensemble : mort subite, on rejoue
+    broadcast({ t: 'tres', round: tbl.round, res, fell, saved, revived });
+    pushState();
+    const left = tbl.seats.filter(s => s.alive).length;
+    clearTimeout(ttimer);
+    ttimer = setTimeout(left <= 1 ? endTable : nextRound, revived ? 7500 : 6000);
+  }
+  function endTable() {
+    if (phase !== 'table' || !tbl) return;
+    const w = tbl.seats.find(s => s.alive);
+    tbl.winner = w ? w.id : null; tbl.stage = 'end';
+    phase = 'tend'; pushState();
+    clearTimeout(timer); timer = setTimeout(toHall, 12000);
+  }
   function checkEnd() {
     if (phase !== 'match') return;
     const alive = [0, 0];
@@ -138,8 +204,9 @@ export function createGame(io) {
           else if (m.k === 'gore') settings.gore = !settings.gore;
           pushState();
           break;
+        case 'press': if (phase === 'table' && tbl && tbl.stage === 'pick') { const s = seatOf('p' + id); if (s && s.alive && !s.pressed) press(s, m.b); } break;
         case 'go':
-          if (phase === 'hall') { phase = 'count'; countEnd = Date.now() + 5000; clearTimeout(timer); timer = setTimeout(startMatch, 5000); pushState(); }
+          if (phase === 'hall') { nextMode = m.mode === 'table' ? 'table' : 'boats'; phase = 'count'; countEnd = Date.now() + 5000; clearTimeout(timer); timer = setTimeout(nextMode === 'table' ? startTable : startMatch, 5000); pushState(); }
           else if (phase === 'count') { clearTimeout(timer); timer = null; phase = 'hall'; pushState(); }
           break;
         case 'rtc': if (all.has(m.to)) io.send(m.to, { t: 'rtc', from: id, d: m.d }); break;
@@ -153,7 +220,11 @@ export function createGame(io) {
       if (p.spec) return;
       const v = roster.find(x => x.pid === id && x.human);
       if (v && v.alive && phase === 'match') { v.alive = false; broadcast({ t: 'fall', id: v.id, by: '' }); }
-      if (!humans().length) { clearTimeout(timer); timer = null; phase = 'hall'; roster = []; pushState(); return; }
+      if (!humans().length) { clearTimeout(timer); clearTimeout(ttimer); timer = null; ttimer = null; tbl = null; phase = 'hall'; roster = []; pushState(); return; }
+      if (phase === 'table' && tbl) {
+        const s = seatOf('p' + id);
+        if (s && s.alive) { s.alive = false; broadcast({ t: 'tres', round: tbl.round, res: [], fell: [s.id], saved: [], revived: false }); if (tbl.seats.filter(x => x.alive).length <= 1 && tbl.stage === 'pick') { clearTimeout(ttimer); ttimer = setTimeout(endTable, 2500); tbl.stage = 'reveal'; } }
+      }
       if (phase === 'match' || phase === 'end') computeOwners();
       pushState(); checkEnd();
     },

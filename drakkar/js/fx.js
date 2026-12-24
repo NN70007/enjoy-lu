@@ -68,6 +68,7 @@ export class FX {
     this.burst(pos, n, [0xffffff, 0xdff4ff, 0x9fdcf0], 2.4, 0.04, 0.95, false);
     if (this.mode === 'sea' && pos.y < 0.4) { const r = this.rings[this.nextRing]; this.nextRing = (this.nextRing + 1) % this.rings.length; r.m.position.set(pos.x, 0.04, pos.z); r.m.visible = true; r.t = 1.1; r.max = n > 20 ? 2.6 : 1.1; }
   }
+  confettiAt(pos, n) { this.burst(pos, n, CONFETTI, 3.2, 0.035, 2.2, false); }
   sparks(pos, n) { this.burst(pos, n, [0xffe9a0, 0xffc040, 0xffffff], 2.0, 0.02, 0.5, false); }
 
   stain(x, z, r, y, life) {

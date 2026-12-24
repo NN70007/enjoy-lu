@@ -6,9 +6,11 @@ export const GRAD = (() => {
   const t = new THREE.DataTexture(new Uint8Array([70, 135, 205, 255]), 4, 1, THREE.RedFormat);
   t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
 })();
-export const toon = (color, o = {}) => new THREE.MeshToonMaterial({ color, gradientMap: GRAD, ...o });
-export const VCOL = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD });
-export const VCOL2 = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: GRAD, side: THREE.DoubleSide });
+// Rendu "physique" : matières mates pour la peau, le tissu et le bois ; matières métalliques qui reflètent le ciel.
+export const toon = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, ...o });
+export const VCOL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 });
+export const VCOL2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0, side: THREE.DoubleSide });
+export const VMETAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.92, side: THREE.DoubleSide });
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
 export function M4(px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {

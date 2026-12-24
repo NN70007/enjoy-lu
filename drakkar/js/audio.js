@@ -5,7 +5,9 @@ export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.95;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
+    master.connect(comp); comp.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -35,6 +37,10 @@ export const sfx = {
   thwack(i = 1) { noise(0.12, 900, 0.8, 0.5 * i, 'lowpass', 200); tone('sine', 150, 55, 0.14, 0.6 * i); },
   squish() { noise(0.22, 500, 3, 0.45, 'bandpass', 180); tone('sawtooth', 220, 70, 0.18, 0.12); },
   clang() { tone('triangle', 1250, 820, 0.22, 0.3); tone('square', 2100, 1500, 0.12, 0.08, 0.01); noise(0.1, 4200, 1.5, 0.35, 'highpass'); },
+  click() { tone('square', 620, 240, 0.07, 0.3); noise(0.05, 1800, 2, 0.25); },
+  buzzer() { tone('sawtooth', 150, 95, 0.7, 0.35); tone('square', 155, 98, 0.7, 0.12); },
+  thunder() { noise(0.12, 5000, 0.7, 0.8, 'highpass'); noise(1.6, 220, 0.6, 0.9, 'lowpass', 60); tone('sine', 70, 35, 1.2, 0.5, 0.05); },
+  chomp() { noise(0.09, 900, 2, 0.6, 'bandpass', 300); tone('square', 180, 70, 0.1, 0.25); noise(0.08, 700, 2, 0.5, 'bandpass', 250); },
   tink() { tone('triangle', 2300, 1700, 0.09, 0.25); tone('triangle', 3100, 2500, 0.07, 0.15, 0.03); },
   crack() { noise(0.09, 2500, 1, 0.5, 'highpass'); tone('square', 320, 90, 0.08, 0.2); },
   splash(i = 1) { noise(0.45, 1400, 0.7, 0.3 * i, 'bandpass', 500); },
