@@ -64,3 +64,11 @@ export function seaAmbience(on) {
     seaNode = null;
   }
 }
+
+// flux audio des bruitages, pour l'enregistrement vidéo
+let recDest = null;
+export function audioStream() {
+  if (!ctx) return null;
+  if (!recDest) { recDest = ctx.createMediaStreamDestination(); master.connect(recDest); }
+  return recDest.stream;
+}

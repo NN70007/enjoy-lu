@@ -31,6 +31,12 @@
   #msg { color: #ff9a8a; min-height: 20px; font-size: 15px; }
   ul { text-align: left; font-size: 15px; line-height: 1.55; color: #e6d8b8; padding-left: 20px; margin: 14px 0 4px; }
   #help { display: none; position: fixed; left: 10px; bottom: 10px; z-index: 5; background: rgba(20, 12, 6, 0.7); padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5; pointer-events: none; }
+  #camBar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; background: rgba(20, 12, 6, 0.85); font-size: 14px; }
+  #camBar button { display: inline-block; width: auto; margin: 0; padding: 7px 10px; font-size: 14px; background: #c9a878; }
+  #camBar button.on { background: #ffd76a; }
+  #btnRec { background: #e06050 !important; color: #fff !important; }
+  #btnRec.on { background: #fff !important; color: #c00 !important; }
+  #camWho { min-width: 110px; text-align: center; }
   #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.7); z-index: 4; pointer-events: none; }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
@@ -46,6 +52,7 @@
       <button id="btnVR">Entrer en VR</button>
       <button id="btnScreen" class="second">Jouer sur l'écran</button>
     </div>
+    <button id="btnCam" class="second" style="display:none">Caméra : filmer la partie depuis cet écran</button>
     <div id="solo" style="display:none;font-size:15px;color:#9fd0ff;margin:8px 0">Mode solo : tu joues contre les robots. Pour jouer à plusieurs, il faut lancer le serveur sur un ordinateur.</div>
     <div id="novr">Ce navigateur n'a pas de casque VR : tu peux jouer ici au clavier et à la souris, ou ouvrir cette page dans le navigateur d'un casque Meta Quest.</div>
     <div id="msg"></div>
@@ -58,6 +65,12 @@
 </div>
 <div id="lost"><div class="card"><h1>Connexion perdue</h1><p class="sub">Le serveur ne répond plus. Vérifie qu'il tourne sur le portable, puis recharge la page.</p><button onclick="location.reload()">Recharger</button></div></div>
 <div id="cross"></div>
+<div id="camBar">
+  <span>Vue :</span>
+  <button data-view="first">1 · 1re personne</button><button data-view="third">2 · 3e personne</button><button data-view="front">3 · Selfie face</button><button data-view="back">4 · Selfie dos</button><button data-view="wide">5 · Ensemble</button>
+  <span>Viking :</span><button id="camPrev">◀</button><b id="camWho">—</b><button id="camNext">▶</button>
+  <button id="btnRec">● Enregistrer</button><span id="recT"></span>
+</div>
 <div id="help">
   <b>Souris</b> : regarder · <b>clic gauche / droit</b> : coup de pagaie droite / gauche<br>
   <b>← / →</b> : ramer à gauche / à droite · <b>↑</b> : les deux côtés<br>

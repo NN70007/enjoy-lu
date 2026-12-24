@@ -1,7 +1,7 @@
 // DRAKKAR BASTON — jeu principal (WebXR + mode écran)
 import * as THREE from 'three';
 import { FX } from './fx.js';
-import { initAudio, sfx, seaAmbience } from './audio.js';
+import { initAudio, sfx, seaAmbience, audioStream } from './audio.js';
 import { Viking, PADDLE_LEN, makePaddle, quatFromDir } from './viking.js';
 import { Board, buildSea, Boat, DECK_Y, buildHall, buildSpot, spotTransform, TROUGH } from './world.js';
 
@@ -198,7 +198,7 @@ function onState(st) {
   for (const [id, vk] of S.hallAv) if (!ids.has(id)) { vk.dispose(); S.hallAv.delete(id); dropPeer(id); }
   if (st.matchNo !== S.matchNo && (st.phase === 'match' || st.phase === 'end')) {
     S.matchNo = st.matchNo;
-    if (st.phase === 'match' && st.roster.some(v => v.id === 'p' + S.id)) beginMatch(st);
+    if (st.phase === 'match' && (S.spec || st.roster.some(v => v.id === 'p' + S.id))) beginMatch(st);
   }
   if (st.phase === 'end' && prev && prev.phase === 'match' && S.mode === 'match') endMatch(st);
   if (st.phase === 'hall' && S.mode === 'match') leaveMatch();
@@ -241,11 +241,12 @@ function beginMatch(st) {
       b.group.add(vk.root); S.vikings.set(v.id, vk);
       if (!v.human) S.bots.set(v.id, { id: v.id, team: v.team, seat, mode: 'idle', t: 0, cd: 1.5 + Math.random() * 1.5, hand: 1, tgt: null, hit: false, ph: Math.random() * 6, level: st.settings.level });
     }
-    mini.reset(); mini.hands[0].visible = mini.hands[1].visible = false; mini.root.visible = true; hpBar.visible = true; hpBar.scale.x = 1; hpBar.material.color.set(0x40d040);
-    paddles.forEach(p => { p.visible = true; p.userData.bladeMat.color.set(0xa87440); });
+    mini.reset(); mini.hands[0].visible = mini.hands[1].visible = false; mini.root.visible = !S.spec; hpBar.visible = !S.spec; hpBar.scale.x = 1; hpBar.material.color.set(0x40d040);
+    paddles.forEach(p => { p.visible = !S.spec; p.userData.bladeMat.color.set(0xa87440); });
+    if (S.spec) { scene.add(rig); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); cam.idx = 0; }
     S.mode = 'match'; S.skip = 3; setEnv('sea');
     sfx.horn();
-    setHud([{ t: 'À L\'ABORDAGE !', size: 110, color: '#ffd76a' }, { t: 'Rame en plongeant tes pagaies dans l\'eau, sur les côtés', size: 44 }], 4);
+    setHud(S.spec ? [{ t: 'À L\'ABORDAGE !', size: 110, color: '#ffd76a' }] : [{ t: 'À L\'ABORDAGE !', size: 110, color: '#ffd76a' }, { t: 'Rame en plongeant tes pagaies dans l\'eau, sur les côtés', size: 44 }], 4);
   });
 }
 
@@ -253,20 +254,21 @@ function leaveMatch() {
   fadeThen(() => {
     clearMatch();
     S.mode = 'hall'; S.alive = false; S.team = -1; S.spectator = false; raft.visible = false;
-    mini.root.visible = false; hpBar.visible = false; paddles.forEach(p => { p.visible = true; });
-    hallG.add(rig); placeSpot(); setEnv('hall'); updateBoard();
+    mini.root.visible = false; hpBar.visible = false; paddles.forEach(p => { p.visible = !S.spec; });
+    if (S.spec) { scene.add(rig); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); cam.idx = 0; } else { hallG.add(rig); placeSpot(); }
+    setEnv('hall'); updateBoard();
   });
 }
 
 function endMatch(st) {
   S.ended = true;
   const won = st.winner === S.team;
-  const lines = [{ t: won ? 'VICTOIRE !' : 'DÉFAITE…', size: 120, color: won ? '#ffd76a' : '#ff7a6a' }];
+  const lines = S.spec ? [{ t: st.winner === 0 ? 'VICTOIRE DES BLEUS !' : (st.winner === 1 ? 'VICTOIRE DES ROUGES !' : 'TOUS À L\'EAU !'), size: 100, color: '#ffd76a' }] : [{ t: won ? 'VICTOIRE !' : 'DÉFAITE…', size: 120, color: won ? '#ffd76a' : '#ff7a6a' }];
   const names = Object.keys(st.tally).sort((a, b) => (st.tally[b].teeth + st.tally[b].eyes * 3) - (st.tally[a].teeth + st.tally[a].eyes * 3)).slice(0, 4);
   for (const n of names) { const t = st.tally[n]; lines.push({ t: n + ' : ' + t.teeth + ' dent' + (t.teeth > 1 ? 's' : '') + ', ' + t.eyes + (t.eyes > 1 ? ' yeux' : ' œil') + ', ' + t.kills + ' à l\'eau', size: 54 }); }
   lines.push({ t: 'Retour à la salle de sport…', size: 36, color: '#bbbbbb' });
   setHud(lines, 10);
-  if (won) sfx.win(); else sfx.lose();
+  if (won || S.spec) sfx.win(); else sfx.lose();
   if (st.winner >= 0 && S.boats[1 - st.winner]) S.boats[1 - st.winner].sink = 0;
 }
 
@@ -433,7 +435,7 @@ function swing(i) { if (K.swing[i] >= 0) return; aimPoint(K.swingT[i]); K.swing[
 window.__game.swing = swing; window.__game.K = K;
 
 renderer.domElement.addEventListener('mousedown', (e) => {
-  if (S.xr || !S.started) return;
+  if (S.xr || !S.started || S.spec) return;
   if (document.pointerLockElement !== renderer.domElement) { try { renderer.domElement.requestPointerLock(); } catch (x) {} }
   swing(e.button === 2 ? 0 : 1);
 });
@@ -444,6 +446,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   K.keys[e.code] = true;
+  if (S.spec) { camKey(e); return; }
   if (!S.started || S.xr || e.repeat) return;
   if (S.mode === 'hall') {
     if (e.code === 'Enter') send({ t: 'go' });
@@ -750,6 +753,96 @@ function simBot(bot, dt, t, enemies, rowing, level) {
   return a;
 }
 
+
+// ---------------------------------------------------------------- mode caméra (filmer la partie depuis le portable)
+const cam = { view: 'third', idx: 0, pos: new V3(0, 3, 8), look: new V3(), init: false, rec: null, chunks: [], t0: 0, orbit: 0 };
+const VIEWS = { first: '1re personne', third: '3e personne', front: 'Selfie de face', back: 'Selfie de dos', wide: 'Vue d\'ensemble' };
+function camTargets() {
+  const out = [];
+  if (S.mode === 'match') { for (const [id, vk] of S.vikings) { if (vk.alive) { const v = S.st.roster.find(x => x.id === id); out.push({ vk, name: v ? v.name : id, human: v && v.human }); } } out.sort((a, b) => (b.human ? 1 : 0) - (a.human ? 1 : 0)); }
+  else for (const [pid, vk] of S.hallAv) { if (vk.root.visible) { const p = S.st && S.st.players.find(x => x.id === pid); out.push({ vk, name: p ? p.name : 'Viking', human: true }); } }
+  return out;
+}
+const _ch = new V3(), _cf = new V3(), _cq = new Q4(), _cp = new V3(), _cl = new V3(), _cm = new THREE.Matrix4();
+function specFrame(dt, t) {
+  scene.updateMatrixWorld();
+  if (S.mode === 'hall') { for (const [pid, vk] of S.hallAv) { const info = S.peers.get(pid); vk.root.visible = !!(info && info.par === 'h' && t - info.at < 3); vk.update(dt); } }
+  else { for (let tm = 0; tm < 2; tm++) if (S.boats[tm]) S.boats[tm].step(dt, false); for (const vk of S.vikings.values()) vk.update(dt); }
+  const list = camTargets();
+  const tg = list.length ? list[((cam.idx % list.length) + list.length) % list.length] : null;
+  let view = cam.view; if (!tg) view = 'wide';
+  let direct = false;
+  if (view === 'wide') {
+    cam.orbit += dt * 0.12;
+    let cx = 0, cz = 0, r = 6.5, h = 2.8, ly = 1.3;
+    if (S.mode === 'match' && S.boats[0] && S.boats[1]) { cx = (S.boats[0].x + S.boats[1].x) / 2; cz = (S.boats[0].z + S.boats[1].z) / 2; r = 7 + Math.hypot(S.boats[0].x - S.boats[1].x, S.boats[0].z - S.boats[1].z) * 0.55; h = 3.2 + r * 0.12; }
+    _cp.set(cx + Math.cos(cam.orbit) * r, h, cz + Math.sin(cam.orbit) * r); _cl.set(cx, ly, cz);
+  } else {
+    tg.vk.head.getWorldPosition(_ch); tg.vk.head.getWorldQuaternion(_cq);
+    _cf.set(0, 0, -1).applyQuaternion(_cq); _cf.y = 0; if (_cf.lengthSq() < 0.01) _cf.set(0, 0, -1); _cf.normalize();
+    if (view === 'first') { direct = true; _cp.copy(_ch); }
+    else if (view === 'third') { _cp.copy(_ch).addScaledVector(_cf, -2.7); _cp.y += 0.95; _cl.copy(_ch).addScaledVector(_cf, 1.6); }
+    else if (view === 'front') { _cp.copy(_ch).addScaledVector(_cf, 1.2); _cp.x += -_cf.z * 0.45; _cp.z += _cf.x * 0.45; _cp.y += 0.22; _cl.copy(_ch); }
+    else { _cp.copy(_ch).addScaledVector(_cf, -1.3); _cp.y += 0.3; _cl.copy(_ch).addScaledVector(_cf, 1.2); }
+  }
+  if (direct) { camera.position.copy(_cp); camera.quaternion.slerp(_cq, 1 - Math.exp(-dt * 14)); cam.pos.copy(_cp); cam.init = false; }
+  else {
+    const k = cam.init ? 1 - Math.exp(-dt * 5) : 1; cam.init = true;
+    cam.pos.lerp(_cp, k); cam.look.lerp(_cl, k);
+    camera.position.copy(cam.pos); _cm.lookAt(cam.pos, cam.look, UP); camera.quaternion.setFromRotationMatrix(_cm);
+  }
+  vig.visible = false;
+  if (cam.rec) $('recT').textContent = ' ' + new Date((t - cam.t0) * 1000).toISOString().substr(14, 5);
+  $('camWho').textContent = tg && view !== 'wide' ? tg.name : '—';
+}
+function setView(v) { cam.view = v; cam.init = false; for (const b of document.querySelectorAll('#camBar [data-view]')) b.classList.toggle('on', b.dataset.view === v); }
+function toggleRec() {
+  if (cam.rec) { cam.rec.stop(); return; }
+  const stream = renderer.domElement.captureStream(30);
+  const a = audioStream(); if (a) for (const tr of a.getAudioTracks()) stream.addTrack(tr);
+  const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  const mime = types.find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
+  if (!mime) { $('recT').textContent = ' enregistrement impossible dans ce navigateur'; return; }
+  cam.chunks = []; cam.t0 = T;
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) cam.chunks.push(e.data); };
+  rec.onstop = () => {
+    const blob = new Blob(cam.chunks, { type: mime.split(';')[0] });
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    const a2 = document.createElement('a'); a2.href = URL.createObjectURL(blob);
+    a2.download = 'drakkar-baston-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + 'h' + p(d.getMinutes()) + (mime.startsWith('video/mp4') ? '.mp4' : '.webm');
+    document.body.appendChild(a2); a2.click(); a2.remove();
+    cam.rec = null; window.__game.lastVideo = { size: blob.size, type: blob.type };
+    $('btnRec').textContent = '● Enregistrer'; $('btnRec').classList.remove('on'); $('recT').textContent = ' vidéo enregistrée dans Téléchargements';
+  };
+  rec.start(500); cam.rec = rec; $('btnRec').textContent = '■ Arrêter'; $('btnRec').classList.add('on');
+}
+function camKey(e) {
+  if (e.repeat) return;
+  const map = { Digit1: 'first', Digit2: 'third', Digit3: 'front', Digit4: 'back', Digit5: 'wide' };
+  if (map[e.code]) setView(map[e.code]);
+  else if (e.code === 'ArrowRight') { cam.idx++; cam.init = false; }
+  else if (e.code === 'ArrowLeft') { cam.idx--; cam.init = false; }
+  else if (e.code === 'KeyR') toggleRec();
+}
+async function startCamera() {
+  if (S.started) return;
+  initAudio(); S.spec = true; S.started = true;
+  $('btnCam').disabled = true; $('btnCam').textContent = 'Connexion…';
+  await connect();
+  if (S.solo) { $('msg').textContent = 'La caméra a besoin du serveur : lance le jeu depuis le portable (fichier .bat).'; return; }
+  $('overlay').style.display = 'none'; $('cross').style.display = 'none'; $('camBar').style.display = 'flex';
+  scene.add(rig); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+  paddles.forEach(p => { p.visible = false; }); spot.group.visible = false;
+  for (const b of document.querySelectorAll('#camBar [data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+  $('camPrev').addEventListener('click', () => { cam.idx--; cam.init = false; });
+  $('camNext').addEventListener('click', () => { cam.idx++; cam.init = false; });
+  $('btnRec').addEventListener('click', toggleRec);
+  setView('third');
+}
+window.__game.cam = cam; window.__game.setView = setView; window.__game.toggleRec = toggleRec;
+$('btnCam').addEventListener('click', startCamera);
+
 // ---------------------------------------------------------------- envoi de ma pose
 const _im = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _pp = new V3(), _pq = new Q4(), _ps = new V3();
 function sendPose() {
@@ -769,7 +862,8 @@ let boardT = 0;
 function frame() {
   const G = window.__game;
   const dt = G.fixedDt || Math.min(0.05, clock.getDelta()); T += dt; const t = T;
-  if (S.started) {
+  if (S.started && S.spec) specFrame(dt, t);
+  else if (S.started) {
     if (S.xr) { for (let i = 0; i < 2; i++) { hands[i].position.copy(ctrl[i].position); hands[i].quaternion.copy(ctrl[i].quaternion); } }
     else desktopHands(dt);
     scene.updateMatrixWorld();
@@ -855,6 +949,7 @@ function showInfo() {
   }).catch(() => {});
 }
 showInfo();
+fetch('/info', { cache: 'no-store' }).then(r => { if (r.ok && (r.headers.get('content-type') || '').includes('json')) $('btnCam').style.display = 'block'; }).catch(() => {});
 
 window.addEventListener('resize', () => { if (S.xr) return; camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 setEnv('hall');
