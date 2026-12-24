@@ -224,7 +224,7 @@ async function connect() {
   let online = false;
   try { const r = await fetch('/info', { cache: 'no-store' }); online = r.ok && (r.headers.get('content-type') || '').includes('json'); } catch (e) {}
   if (!online) {
-    const { createGame } = await import('./core.mjs');
+    const { createGame } = await import('./core.js');
     if (ROOM && !S.spec) { let ok = false; try { ok = await connectP2P(createGame); } catch (e) { ok = false; } if (ok) return; S.p2pFailed = true; }
     S.solo = true;
     localGame = createGame(localIO(null));
