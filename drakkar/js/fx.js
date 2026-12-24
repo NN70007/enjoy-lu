@@ -37,6 +37,10 @@ export class FX {
     this.nextStain = 0;
     this.debris = [];
     this.emitters = [];
+    // ronds dans l'eau
+    this.rings = []; const rg = new THREE.RingGeometry(0.82, 1, 24); rg.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false })); m.visible = false; m.renderOrder = 2; scene.add(m); this.rings.push({ m, t: 0 }); }
+    this.nextRing = 0;
   }
 
   _spawn(x, y, z, vx, vy, vz, s, color, life, stain) {
@@ -60,7 +64,10 @@ export class FX {
     if (this.gore) this.burst(pos, n, BLOOD, 2.6, 0.03, 1.5, true, dir);
     else this.burst(pos, Math.ceil(n * 0.7), CONFETTI, 2.4, 0.028, 1.4, false, dir);
   }
-  splash(pos, n) { this.burst(pos, n, [0xffffff, 0xcfeeff, 0x8fd0f0], 2.2, 0.035, 0.9, false); }
+  splash(pos, n) {
+    this.burst(pos, n, [0xffffff, 0xdff4ff, 0x9fdcf0], 2.4, 0.04, 0.95, false);
+    if (this.mode === 'sea' && pos.y < 0.4) { const r = this.rings[this.nextRing]; this.nextRing = (this.nextRing + 1) % this.rings.length; r.m.position.set(pos.x, 0.04, pos.z); r.m.visible = true; r.t = 1.1; r.max = n > 20 ? 2.6 : 1.1; }
+  }
   sparks(pos, n) { this.burst(pos, n, [0xffe9a0, 0xffc040, 0xffffff], 2.0, 0.02, 0.5, false); }
 
   stain(x, z, r, y, life) {
@@ -91,6 +98,7 @@ export class FX {
     this.debris.length = 0; this.emitters.length = 0;
     for (const s of this.stains) { s.life = 0; s.m.visible = false; }
     for (const p of this.p) p.life = 0;
+    for (const r of this.rings) { r.t = 0; r.m.visible = false; }
   }
 
   update(dt, time) {
@@ -121,6 +129,7 @@ export class FX {
       this.mesh.setMatrixAt(i, tmpM);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    for (const r of this.rings) { if (r.t <= 0) continue; r.t -= dt; if (r.t <= 0) { r.m.visible = false; continue; } const k = 1 - r.t / 1.1; r.m.scale.setScalar(0.15 + k * r.max); r.m.material.opacity = 0.75 * (1 - k); }
     for (const s of this.stains) {
       if (s.life <= 0) continue;
       s.life -= dt;

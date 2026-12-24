@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { FX } from './fx.js';
 import { initAudio, sfx, seaAmbience, audioStream } from './audio.js';
-import { Viking, PADDLE_LEN, makePaddle, quatFromDir } from './viking.js';
-import { Board, buildSea, Boat, DECK_Y, buildHall, buildSpot, spotTransform, TROUGH } from './world.js';
+import { Viking, PADDLE_LEN, makePaddle, quatFromDir, makeArm, poseArm } from './viking.js';
+import { Board, buildSea, Boat, DECK_Y, buildHall, buildSpot, spotTransform, TROUGH, SUN_DIR, HORIZON } from './world.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion;
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NoToneMapping;
 try { renderer.xr.setFoveation(1); } catch (e) {}
 document.body.appendChild(renderer.domElement);
 
@@ -23,8 +25,12 @@ const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerH
 camera.rotation.order = 'YXZ';
 const rig = new THREE.Group();
 rig.add(camera);
-const hemi = new THREE.HemisphereLight(0xffffff, 0x5a6a7a, 2.2); scene.add(hemi);
-const sunL = new THREE.DirectionalLight(0xfff2d8, 2.4); sunL.position.set(40, 60, -50); scene.add(sunL);
+const hemi = new THREE.HemisphereLight(0xd6e6ff, 0x8a7456, 1.5); scene.add(hemi);
+const sunL = new THREE.DirectionalLight(0xffe6b8, 2.7); sunL.position.copy(SUN_DIR).multiplyScalar(40); scene.add(sunL, sunL.target);
+sunL.shadow.mapSize.set(1024, 1024); sunL.shadow.bias = -0.0008; sunL.shadow.normalBias = 0.03;
+{ const c = sunL.shadow.camera; c.left = -8; c.right = 8; c.top = 8; c.bottom = -8; c.near = 5; c.far = 90; c.updateProjectionMatrix(); }
+const gfx = { shadows: true, slow: 0, fps: 72, warned: false };
+function shadowFocus(x, z) { sunL.target.position.set(x, 0, z); sunL.position.set(x + SUN_DIR.x * 40, SUN_DIR.y * 40, z + SUN_DIR.z * 40); }
 
 const hallG = buildHall(); scene.add(hallG);
 const seaG = buildSea(); scene.add(seaG); seaG.visible = false;
@@ -34,11 +40,11 @@ hallG.add(rig);
 function setEnv(mode) {
   fx.mode = mode;
   if (mode === 'sea') {
-    scene.background = new THREE.Color(0xcfe9f7); scene.fog = new THREE.Fog(0xcfe9f7, 60, 230);
-    hemi.intensity = 2.3; hemi.color.set(0xffffff); sunL.intensity = 2.4;
+    scene.background = new THREE.Color(HORIZON); scene.fog = new THREE.Fog(HORIZON, 70, 270);
+    hemi.intensity = 1.5; hemi.color.set(0xd6e6ff); hemi.groundColor.set(0x8a7456); sunL.intensity = 2.7; sunL.castShadow = gfx.shadows;
   } else {
-    scene.background = new THREE.Color(0x140c06); scene.fog = null;
-    hemi.intensity = 1.25; hemi.color.set(0xffd9a8); sunL.intensity = 0.25;
+    scene.background = new THREE.Color(0x120a05); scene.fog = null;
+    hemi.intensity = 1.55; hemi.color.set(0xfff0dc); hemi.groundColor.set(0x6a5038); sunL.intensity = 0; sunL.castShadow = false;
   }
   hallG.visible = mode === 'hall'; seaG.visible = mode === 'sea';
   seaAmbience(mode === 'sea');
@@ -48,6 +54,18 @@ function setEnv(mode) {
 const hands = [new THREE.Object3D(), new THREE.Object3D()];
 const paddles = [makePaddle(), makePaddle()];
 hands.forEach((h, i) => { h.add(paddles[i]); rig.add(h); });
+// mes propres bras (des épaules estimées sous la tête jusqu'aux mains)
+const myArms = [0, 1].map(() => { const a = makeArm(new THREE.MeshLambertMaterial({ color: 0x8a6a4a })); rig.add(a.up, a.fore, a.el); return a; });
+const _sh = new V3(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
+function updateMyArms() {
+  const show = paddles[0].visible && !S.spec;
+  _ey.setFromQuaternion(camera.quaternion); const c = Math.cos(_ey.y), s = Math.sin(_ey.y);
+  for (let i = 0; i < 2; i++) {
+    const a = myArms[i], sg = i ? 1 : -1; a.up.visible = a.fore.visible = a.el.visible = show; if (!show) continue;
+    _sh.set(camera.position.x + sg * 0.22 * c + 0.06 * s, camera.position.y - 0.27, camera.position.z - sg * 0.22 * s + 0.06 * c);
+    poseArm(a, _sh, hands[i].position, sg * c, -sg * s);
+  }
+}
 const ctrl = [renderer.xr.getController(0), renderer.xr.getController(1)];
 ctrl.forEach((c) => {
   rig.add(c);
@@ -105,14 +123,14 @@ const spot = buildSpot();
 hallG.add(spot.group);
 const dummy = new Viking({ team: 1, name: 'Ennemi', seed: 3 });
 dummy.root.position.set(0, 0.12, -1.75); dummy.root.rotation.y = Math.PI; spot.group.add(dummy.root);
-const D = { hp: 100, t0: 0, dead: false };
+const D = { hp: 100, t0: 0, dead: false, armor: 4, helm: true };
 function dummyPose(t) {
   const s = Math.sin(t * 1.3) * 0.03;
   const a = [s, 1.5, 0, 0, 0, 0, 1];
   for (const sg of [-1, 1]) { const q = quatFromDir(new V3(sg * 0.5, 0.85, -0.2 + s).normalize()); a.push(sg * 0.33, 1.02, -0.12, q.x, q.y, q.z, q.w); }
   return a;
 }
-function respawnDummy() { dummy.reset(fx); dummy.setPose(dummyPose(0), true); D.hp = 100; D.t0 = 0; D.dead = false; }
+function respawnDummy() { dummy.reset(fx); dummy.setPose(dummyPose(0), true); D.hp = 100; D.t0 = 0; D.dead = false; D.armor = 4; D.helm = true; }
 const rec = (() => { try { return JSON.parse(localStorage.getItem('drakkar-rec')) || {}; } catch (e) { return {}; } })();
 function saveRec() { try { localStorage.setItem('drakkar-rec', JSON.stringify(rec)); } catch (e) {} }
 const row = { times: [], cad: 0, counted: [false, false] };
@@ -126,7 +144,7 @@ function placeSpot() {
 function updateBoard() {
   const st = S.st; if (!st) return;
   const s = st.settings;
-  let status = S.solo ? 'Mode solo contre les robots — frappe le gong DÉPART' : 'Frappe le gong DÉPART pour lancer la partie', col = '#ffe680';
+  let status = S.solo ? 'Mode solo contre les robots — frappe le gong DÉPART' : (S.p2p ? 'Salon « ' + ROOM + ' » — frappe le gong DÉPART' : 'Frappe le gong DÉPART pour lancer la partie'), col = '#ffe680';
   if (st.phase === 'count') { status = 'Départ imminent… (refrappe DÉPART pour annuler)'; col = '#ff9a5a'; }
   else if (st.phase === 'match' || st.phase === 'end') { status = 'Partie en cours — tu joues la prochaine'; col = '#9fd0ff'; }
   const names = st.players.map(p => p.name + (p.id === S.id ? ' (toi)' : '')).join(', ');
@@ -141,19 +159,69 @@ function updateBoard() {
 }
 
 // ---------------------------------------------------------------- réseau
-let ws = null, localGame = null;
+let ws = null, localGame = null, p2pConn = null;
+const ROOM = (new URLSearchParams(location.search).get('salle') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
 function send(o) {
-  if (localGame) localGame.message(1, o);
+  if (p2pConn) { if (p2pConn.open) p2pConn.send(o); }
+  else if (localGame) localGame.message(1, o);
   else if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
 }
-// Avec un serveur (portable) : multijoueur par WebSocket. Sans serveur (page hébergée seule) : partie solo, l'arbitre tourne dans la page.
+function localIO(conns) {
+  return { send: (id, obj) => {
+    if (id === 1) { const copy = JSON.parse(JSON.stringify(obj)); setTimeout(() => onMsg(copy), 0); }
+    else if (conns) { const c = conns.get(id); if (c && c.open) { try { c.send(obj); } catch (e) {} } }
+  } };
+}
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+// Multijoueur sans serveur à nous : les casques se relient directement (WebRTC, bibliothèque PeerJS).
+// Le premier arrivé dans le salon fait l'arbitre ; les autres se branchent sur lui.
+async function connectP2P(createGame) {
+  if (!window.Peer) await loadScript('./vendor/peerjs.min.js');
+  const hostId = 'drakkarbaston-v1-' + ROOM;
+  const res = await new Promise((resolve) => {
+    let done = false; const peer = new window.Peer(hostId);
+    const fin = (v) => { if (done) return; done = true; clearTimeout(to); resolve(v); };
+    const to = setTimeout(() => { try { peer.destroy(); } catch (e) {} fin(null); }, 8000);
+    peer.on('open', () => fin({ host: peer }));
+    peer.on('error', (e) => { if (done) return; try { peer.destroy(); } catch (x) {} fin(e && e.type === 'unavailable-id' ? { taken: true } : null); });
+  });
+  if (!res) return false;
+  if (res.host) {
+    const conns = new Map(); let n = 2;
+    localGame = createGame(localIO(conns));
+    res.host.on('connection', (conn) => {
+      const id = n++;
+      conn.on('open', () => { conns.set(id, conn); localGame.join(id); });
+      conn.on('data', (msg) => { if (conns.has(id)) localGame.message(id, msg); });
+      conn.on('close', () => { if (conns.delete(id)) localGame.leave(id); });
+      conn.on('error', () => { if (conns.delete(id)) localGame.leave(id); });
+    });
+    res.host.on('disconnected', () => { try { res.host.reconnect(); } catch (e) {} });
+    S.p2p = 'host'; localGame.join(1);
+    return true;
+  }
+  return await new Promise((resolve) => {
+    let done = false; const peer = new window.Peer();
+    const fin = (v) => { if (done) return; done = true; clearTimeout(to); resolve(v); };
+    const to = setTimeout(() => fin(false), 10000);
+    peer.on('open', () => {
+      const conn = peer.connect(hostId, { reliable: true });
+      conn.on('open', () => { p2pConn = conn; S.p2p = 'client'; fin(true); });
+      conn.on('data', (msg) => onMsg(msg));
+      conn.on('close', () => { if (S.p2p === 'client') $('lost').style.display = 'flex'; });
+    });
+    peer.on('error', () => fin(false));
+  });
+}
+// Avec un serveur (portable) : multijoueur par WebSocket. Sans serveur (page hébergée seule) : salon direct entre casques si l'adresse en nomme un, sinon partie solo.
 async function connect() {
   let online = false;
   try { const r = await fetch('/info', { cache: 'no-store' }); online = r.ok && (r.headers.get('content-type') || '').includes('json'); } catch (e) {}
   if (!online) {
     const { createGame } = await import('./core.mjs');
+    if (ROOM && !S.spec) { let ok = false; try { ok = await connectP2P(createGame); } catch (e) { ok = false; } if (ok) return; S.p2pFailed = true; }
     S.solo = true;
-    localGame = createGame({ send: (id, obj) => { const copy = JSON.parse(JSON.stringify(obj)); setTimeout(() => onMsg(copy), 0); } });
+    localGame = createGame(localIO(null));
     localGame.join(1);
     return;
   }
@@ -290,7 +358,7 @@ function onDmg(m) {
   const vk = S.vikings.get(m.id); if (!vk) return;
   vk.hp = m.hp;
   vk.hitFx(m.fx, fx, _d, gore);
-  sfx.thwack(0.9); if (gore && m.fx !== 'bump') sfx.squish();
+  sfx.thwack(0.9); if (gore && m.fx !== 'bump' && m.fx !== 'armor' && m.fx !== 'helm') sfx.squish();
   const seat = S.seats.get(m.id), b = v && S.boats[v.team];
   if (gore && seat && b) b.addStain(seat.x + (Math.random() - 0.5) * 0.9, seat.z + (Math.random() - 0.5) * 0.9, 0.08 + Math.random() * 0.16);
 }
@@ -535,20 +603,23 @@ function hallStep(dt, t) {
     const hp = dummy.headPos(_t3), tp = dummy.torsoPos(_t4);
     for (let i = 0; i < 2; i++) {
       const p = P[i]; if (p.speed < 1.6 || p.hitCd.has('dummy')) continue;
-      let part = segDist(p.mid, p.tip, hp) < 0.28 ? 'h' : (segDist(p.mid, p.tip, tp) < 0.34 ? 'b' : null);
+      let part = segDist(p.mid, p.tip, hp) < 0.28 ? 'h' : (segDist(p.mid, p.tip, tp) < 0.38 ? 'b' : null);
       if (!part) continue;
       p.hitCd.set('dummy', 0.35);
-      let dmg = clamp(5 + (p.speed - 1.6) * 3.5, 5, 22); if (part === 'b') dmg *= 0.5;
+      let dmg = clamp(5 + (p.speed - 1.6) * 3.5, 5, 22);
       if (!D.t0) D.t0 = t;
-      D.hp -= dmg;
       const dir = _t5.copy(p.vel).normalize();
       let kind = 'blood';
-      if (part === 'h') {
+      if (part === 'b') { if (D.armor > 0) { D.armor--; kind = 'armor'; dmg *= 0.3; } else dmg *= 0.8; }
+      else if (D.helm && Math.random() < 0.55) { D.helm = false; kind = 'helm'; dmg *= 0.5; }
+      else {
         const pool = HEAD_FX.slice(); if (D.hp < 65) pool.push('eye', 'eye', 'tooth'); if (D.hp < 35) pool.push('eye', 'eye', 'horn');
         kind = fx.gore ? pool[(Math.random() * pool.length) | 0] : (Math.random() < 0.5 ? 'bump' : 'black');
+        if (kind === 'horn' && !D.helm) kind = 'bump';
       }
+      D.hp -= dmg;
       dummy.hitFx(kind, fx, dir, fx.gore);
-      sfx.thwack(clamp(p.speed / 5, 0.5, 1.2)); if (fx.gore && kind !== 'bump') sfx.squish();
+      sfx.thwack(clamp(p.speed / 5, 0.5, 1.2)); if (fx.gore && kind !== 'bump' && kind !== 'armor' && kind !== 'helm') sfx.squish();
       pulse(i, 1, 90); redden(i);
       if (D.hp <= 0) {
         D.dead = true; const time = t - D.t0;
@@ -563,6 +634,13 @@ function hallStep(dt, t) {
 
 // ---------------------------------------------------------------- partie en mer
 function enemyOf(team) { return 1 - team; }
+// centre (dans le monde) des vikings encore debout d'un bateau
+function crewCenter(team, out) {
+  const b = S.boats[team]; let z = 0, n = 0;
+  for (const v of S.st.roster) if (v.team === team && v.alive) { const s = S.seats.get(v.id); if (s) { z += s.z; n++; } }
+  z = n ? z / n : 0;
+  return out.set(b.x + Math.sin(b.yaw) * z, 0, b.z + Math.cos(b.yaw) * z);
+}
 function matchStep(dt, t) {
   const st = S.st; if (!st) return;
   const B = S.boats[S.team]; if (!B) return;
@@ -595,10 +673,10 @@ function matchStep(dt, t) {
       const hp = vk.headPos(_t3), tp = vk.torsoPos(_t4);
       for (let i = 0; i < 2; i++) {
         const p = P[i]; if (p.speed < 1.6 || p.hitCd.has(id)) continue;
-        const part = segDist(p.mid, p.tip, hp) < 0.28 ? 'h' : (segDist(p.mid, p.tip, tp) < 0.34 ? 'b' : null);
+        const part = segDist(p.mid, p.tip, hp) < 0.28 ? 'h' : (segDist(p.mid, p.tip, tp) < 0.38 ? 'b' : null);
         if (!part) continue;
         p.hitCd.set(id, 0.35);
-        let dmg = clamp(5 + (p.speed - 1.6) * 3.5, 5, 22); if (part === 'b') dmg *= 0.5;
+        let dmg = clamp(5 + (p.speed - 1.6) * 3.5, 5, 22);
         const dir = _t5.copy(p.vel).normalize();
         send({ t: 'hit', id, dmg: Math.round(dmg), part, dir: [+dir.x.toFixed(2), +dir.y.toFixed(2), +dir.z.toFixed(2)] });
         pulse(i, 1, 90); redden(i);
@@ -639,7 +717,14 @@ function matchStep(dt, t) {
           if (d < 1.66 && d > 0.001) { const k = (1.66 - d) * 0.5 / d; b.x += dx * k; b.z += dz * k; }
         }
         // abordage : bord à bord, les coques s'accrochent et les bateaux ralentissent
-        if (near < 2.5) { b.v *= Math.exp(-2.4 * dt); b.w *= Math.exp(-2 * dt); }
+        if (near < 2.5) {
+          b.v *= Math.exp(-2.4 * dt); b.w *= Math.exp(-2 * dt);
+          // les grappins : une fois bord à bord, les deux bateaux glissent doucement jusqu'à être face à face
+          // (on aligne les vikings encore debout des deux bords, pas le milieu des coques)
+          const ca = crewCenter(tm, _t1), cb = crewCenter(enemyOf(tm), _t2);
+          const along = (cb.x - ca.x) * -Math.sin(b.yaw) + (cb.z - ca.z) * -Math.cos(b.yaw);
+          b.v += clamp(along, -1.2, 1.2) * 1.3 * dt;
+        }
       }
       b.step(dt, true);
       netAcc.boat[tm] += dt;
@@ -679,7 +764,7 @@ function boatAI(b, o, dt, level) {
 
 // robot : tête, mains, attaque télégraphiée (on peut esquiver)
 const _bh = new V3(), _bs = [new V3(), new V3()], _bd = new V3(), _bq = new Q4(), _bqa = new Q4(), _bqb = new Q4(), _bhp = new V3(), _bdir = new V3(), _btip = new V3(), _bmid = new V3();
-const UP = new V3(0, 1, 0);
+const UP = new V3(0, 1, 0), _bT = new V3();
 const _sa = new V3(), _sb = new V3();
 function vslerp(a, b, k, out) { // interpolation sphérique entre deux directions
   const th = Math.acos(clamp(a.dot(b), -1, 1));
@@ -697,7 +782,7 @@ function simBot(bot, dt, t, enemies, rowing, level) {
   bot.cd -= dt;
   let tgt = null;
   if (bot.mode !== 'idle') { tgt = enemies.find(e => e.id === bot.tgt); if (!tgt) bot.mode = 'idle'; }
-  if (bot.mode === 'idle' && best && bot.cd <= 0) { bot.mode = 'wind'; bot.tAcc = 0; bot.tgt = best.id; bot.hand = Math.random() < 0.5 ? 0 : 1; bot.hit = false; tgt = best; }
+  if (bot.mode === 'idle' && best && bot.cd <= 0) { bot.mode = 'wind'; bot.tAcc = 0; bot.body = Math.random() < 0.38; bot.tgt = best.id; bot.hand = Math.random() < 0.5 ? 0 : 1; bot.hit = false; tgt = best; }
   const look = tgt || best;
   let yaw = Math.sin(t * 0.6 + bot.ph) * 0.25, pitch = 0;
   if (look) { _bd.copy(look.local).sub(_bh).normalize(); yaw = Math.atan2(-_bd.x, -_bd.z); pitch = Math.asin(clamp(_bd.y, -0.8, 0.8)); }
@@ -719,7 +804,7 @@ function simBot(bot, dt, t, enemies, rowing, level) {
       _bdir.set(sg * 0.45, 0.85, -0.25 + Math.sin(t * 1.7 + bot.ph + i) * 0.08).applyQuaternion(qy).normalize();
     }
     if (bot.mode !== 'idle' && bot.hand === i && tgt) {
-      const T = tgt.local;
+      const T = _bT.copy(tgt.local); if (bot.body) T.y -= 0.5;
       const dist = T.distanceTo(sh), reach = clamp(dist - PADDLE_LEN * 0.92, 0, 0.5);
       _bd.copy(T).sub(sh).normalize();
       _bhp.copy(sh).addScaledVector(_bd, reach);
@@ -733,7 +818,7 @@ function simBot(bot, dt, t, enemies, rowing, level) {
         _bmid.copy(_bhp).addScaledVector(_bdir, PADDLE_LEN * 0.45); _btip.copy(_bhp).addScaledVector(_bdir, PADDLE_LEN);
         if (!bot.hit && segDistB(_bmid, _btip, T) < 0.3) {
           bot.hit = true;
-          send({ t: 'hit', id: tgt.id, by: bot.id, dmg: [7, 11, 16][level] || 11, part: 'h', dir: [+_bdir.x.toFixed(2), 0, +_bdir.z.toFixed(2)] });
+          send({ t: 'hit', id: tgt.id, by: bot.id, dmg: [7, 11, 16][level] || 11, part: bot.body ? 'b' : 'h', dir: [+_bdir.x.toFixed(2), 0, +_bdir.z.toFixed(2)] });
         }
       } else vslerp(end, idleD, clamp(bot.tAcc / 0.45, 0, 1), _bdir);
       const q = quatFromDir(_bdir, _bq);
@@ -772,15 +857,20 @@ function specFrame(dt, t) {
   const tg = list.length ? list[((cam.idx % list.length) + list.length) % list.length] : null;
   let view = cam.view; if (!tg) view = 'wide';
   let direct = false;
+  // en 1re personne, on cache la tête du viking filmé (sinon on voit l'intérieur de son visage)
+  const hide = view === 'first' && tg && tg.vk.head.parent === tg.vk.root ? tg.vk.head : null;
+  if (cam.hidden && cam.hidden !== hide) cam.hidden.visible = true;
+  if (hide && hide.visible) hide.visible = false;
+  cam.hidden = hide;
   if (view === 'wide') {
     cam.orbit += dt * 0.12;
     let cx = 0, cz = 0, r = 6.5, h = 2.8, ly = 1.3;
-    if (S.mode === 'match' && S.boats[0] && S.boats[1]) { cx = (S.boats[0].x + S.boats[1].x) / 2; cz = (S.boats[0].z + S.boats[1].z) / 2; r = 7 + Math.hypot(S.boats[0].x - S.boats[1].x, S.boats[0].z - S.boats[1].z) * 0.55; h = 3.2 + r * 0.12; }
+    if (S.mode === 'match' && S.boats[0] && S.boats[1]) { cx = (S.boats[0].x + S.boats[1].x) / 2; cz = (S.boats[0].z + S.boats[1].z) / 2; r = 4.6 + Math.hypot(S.boats[0].x - S.boats[1].x, S.boats[0].z - S.boats[1].z) * 0.5; h = 2.3 + r * 0.1; }
     _cp.set(cx + Math.cos(cam.orbit) * r, h, cz + Math.sin(cam.orbit) * r); _cl.set(cx, ly, cz);
   } else {
     tg.vk.head.getWorldPosition(_ch); tg.vk.head.getWorldQuaternion(_cq);
     _cf.set(0, 0, -1).applyQuaternion(_cq); _cf.y = 0; if (_cf.lengthSq() < 0.01) _cf.set(0, 0, -1); _cf.normalize();
-    if (view === 'first') { direct = true; _cp.copy(_ch); }
+    if (view === 'first') { direct = true; _cp.copy(_ch).addScaledVector(_cf, 0.02); }
     else if (view === 'third') { _cp.copy(_ch).addScaledVector(_cf, -2.7); _cp.y += 0.95; _cl.copy(_ch).addScaledVector(_cf, 1.6); }
     else if (view === 'front') { _cp.copy(_ch).addScaledVector(_cf, 1.2); _cp.x += -_cf.z * 0.45; _cp.z += _cf.x * 0.45; _cp.y += 0.22; _cl.copy(_ch); }
     else { _cp.copy(_ch).addScaledVector(_cf, -1.3); _cp.y += 0.3; _cl.copy(_ch).addScaledVector(_cf, 1.2); }
@@ -862,10 +952,11 @@ let boardT = 0;
 function frame() {
   const G = window.__game;
   const dt = G.fixedDt || Math.min(0.05, clock.getDelta()); T += dt; const t = T;
-  if (S.started && S.spec) specFrame(dt, t);
+  if (S.started && S.spec) { updateMyArms(); specFrame(dt, t); }
   else if (S.started) {
     if (S.xr) { for (let i = 0; i < 2; i++) { hands[i].position.copy(ctrl[i].position); hands[i].quaternion.copy(ctrl[i].quaternion); } }
     else desktopHands(dt);
+    updateMyArms();
     scene.updateMatrixWorld();
     trackPaddles(dt);
     if (S.skip > 0) S.skip--;
@@ -885,7 +976,8 @@ function frame() {
   }
   if (S.mode === 'hall') hallG.userData.tick(t);
   else {
-    seaG.userData.wave(t);
+    seaG.userData.wave(t, dt);
+    { const b0 = S.boats[0], b1 = S.boats[1]; if (b0 && b1) shadowFocus((b0.x + b1.x) / 2, (b0.z + b1.z) / 2); }
     for (const s of seaG.userData.sharks) { if (s.t > 0) { s.t -= dt; s.a += dt * 0.9; s.f.position.set(s.cx + Math.cos(s.a) * s.r, 0.12, s.cz + Math.sin(s.a) * s.r); s.f.rotation.y = -s.a; if (s.t <= 0) s.f.visible = false; } }
   }
   mini.update(dt);
@@ -897,6 +989,11 @@ function frame() {
     fade.a += Math.sign(fade.target - fade.a) * Math.min(Math.abs(fade.target - fade.a), dt * 4);
     if (fade.a >= 0.999 && fade.cb) { const cb = fade.cb; fade.cb = null; try { cb(); } catch (e) { console.error(e); } fade.target = 0; }
     fadeS.material.opacity = fade.a; fadeS.visible = fade.a > 0.01;
+  }
+  if (S.xr && gfx.shadows && S.mode === 'match') {
+    gfx.fps += (1 / Math.max(dt, 0.001) - gfx.fps) * 0.03;
+    gfx.slow = gfx.fps < 58 ? gfx.slow + dt : 0;
+    if (gfx.slow > 4) { gfx.shadows = false; sunL.castShadow = false; if (!gfx.warned) { gfx.warned = true; setHud([{ t: 'Ombres coupées pour garder le jeu fluide', size: 48 }], 3); } }
   }
   if (!G.noRender) renderer.render(scene, camera);
 }
@@ -911,7 +1008,8 @@ async function join() {
   await connect();
   if (!S.solo) await startVoice();
   $('btnJoin').style.display = 'none'; $('choice').style.display = 'block';
-  if (S.solo) $('solo').style.display = 'block';
+  if (S.solo) { $('solo').style.display = 'block'; if (S.p2pFailed) $('solo').textContent = 'Le salon « ' + ROOM + ' » est injoignable pour l\'instant : tu joues en solo contre les robots. Recharge la page pour réessayer.'; }
+  else if (S.p2p) { $('solo').style.display = 'block'; $('solo').textContent = 'Salon « ' + ROOM + ' » : ' + (S.p2p === 'host' ? 'tu es le premier arrivé, les autres peuvent te rejoindre.' : 'tu as rejoint la partie.'); }
 }
 function start(vr) {
   initAudio();

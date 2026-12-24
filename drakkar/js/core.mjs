@@ -43,11 +43,11 @@ export function createGame(io) {
     let b = Math.floor(Math.random() * BOT_NAMES.length);
     for (let t = 0; t < 2; t++) {
       let seat = 0;
-      for (const p of teams[t]) roster.push({ id: 'p' + p.id, team: t, seat: seat++, human: true, pid: p.id, name: p.name, hp: 100, max: 100, alive: true });
+      for (const p of teams[t]) roster.push({ id: 'p' + p.id, team: t, seat: seat++, human: true, pid: p.id, name: p.name, hp: 100, max: 100, alive: true, armor: 4, helm: true });
       const wantBots = settings.bots ? n : (teams[t].length ? 0 : 1);
       while (seat < wantBots) {
         const hp = BOT_HP[settings.level] || 100;
-        roster.push({ id: 'b' + t + '_' + seat, team: t, seat, human: false, pid: 0, name: BOT_NAMES[b++ % BOT_NAMES.length], hp, max: hp, alive: true });
+        roster.push({ id: 'b' + t + '_' + seat, team: t, seat, human: false, pid: 0, name: BOT_NAMES[b++ % BOT_NAMES.length], hp, max: hp, alive: true, armor: 4, helm: true });
         seat++;
       }
     }
@@ -81,9 +81,17 @@ export function createGame(io) {
     const att = roster.find(x => x.id === (m.by || 'p' + p.id));
     if (!att || !att.alive || att.team === v.team) return;
     if (att.human ? att.pid !== p.id : owners[att.team] !== p.id) return;
-    const dmg = Math.max(1, Math.min(40, Number(m.dmg) || 0));
+    let dmg = Math.max(1, Math.min(40, Number(m.dmg) || 0));
     const part = m.part === 'h' ? 'h' : 'b';
-    const fx = settings.gore || part !== 'h' ? pickFx(v, part) : (Math.random() < 0.5 ? 'bump' : 'black');
+    let fx;
+    if (part === 'b') { // au corps : l'armure encaisse et saute pièce par pièce, ensuite ça fait mal
+      if (v.armor > 0) { v.armor--; fx = 'armor'; dmg *= 0.3; } else { fx = 'blood'; dmg *= 0.8; }
+    } else if (v.helm && Math.random() < 0.55) { v.helm = false; fx = 'helm'; dmg *= 0.5; } // le casque s'envole
+    else {
+      fx = settings.gore ? pickFx(v, part) : (Math.random() < 0.5 ? 'bump' : 'black');
+      if (fx === 'horn' && !v.helm) fx = 'bump';
+    }
+    dmg = Math.max(1, Math.round(dmg));
     v.hp = Math.max(0, v.hp - dmg);
     const tl = tally[att.name] || (tally[att.name] = { teeth: 0, eyes: 0, kills: 0 });
     if (fx === 'tooth') tl.teeth++;

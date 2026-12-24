@@ -34,6 +34,7 @@ function tone(type, f0, f1, dur, vol, delay = 0) {
 export const sfx = {
   thwack(i = 1) { noise(0.12, 900, 0.8, 0.5 * i, 'lowpass', 200); tone('sine', 150, 55, 0.14, 0.6 * i); },
   squish() { noise(0.22, 500, 3, 0.45, 'bandpass', 180); tone('sawtooth', 220, 70, 0.18, 0.12); },
+  clang() { tone('triangle', 1250, 820, 0.22, 0.3); tone('square', 2100, 1500, 0.12, 0.08, 0.01); noise(0.1, 4200, 1.5, 0.35, 'highpass'); },
   tink() { tone('triangle', 2300, 1700, 0.09, 0.25); tone('triangle', 3100, 2500, 0.07, 0.15, 0.03); },
   crack() { noise(0.09, 2500, 1, 0.5, 'highpass'); tone('square', 320, 90, 0.08, 0.2); },
   splash(i = 1) { noise(0.45, 1400, 0.7, 0.3 * i, 'bandpass', 500); },

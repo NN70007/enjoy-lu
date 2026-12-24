@@ -1,55 +1,91 @@
-// Le viking : tête cabossable, torse, deux pagaies. Style simple "à la Gorilla Tag" (pas de jambes).
+// Le viking : tête cabossable, casque, armure qui se casse, bras articulés, deux pagaies.
+// Pour rester fluide dans le casque, chaque partie fixe est fusionnée en un seul maillage coloré.
 import * as THREE from 'three';
 import { sfx } from './audio.js';
+import { toon, VCOL, VCOL2, bake, M4, shieldTex } from './gfx.js';
 
 export const PADDLE_LEN = 1.5;
 export const TEAM_COLORS = [0x2a62c9, 0xc9382a];
-const HAIR = [0xd8a12a, 0xb5651d, 0xe8e0d0, 0x8a3b12, 0x3a2a1a, 0xe07020];
+const HAIR = [0xd8962a, 0xb5651d, 0xe9e2d2, 0x8a3b12, 0x3a2a1a, 0xe07020];
+const IRIS = [0x3a7ad0, 0x5a3a1a, 0x3a9a5a, 0x6a6a7a];
+const SKIN = 0xf2b98f, METAL = 0xa9b4be, GOLD = 0xe0b030, IVORY = 0xf4ecd4, LEATHER = 0x4a3020, WOOD = 0x8b5a2b;
 const M = {
-  skin: new THREE.MeshLambertMaterial({ color: 0xf0b890 }),
-  nose: new THREE.MeshLambertMaterial({ color: 0xe89a7a }),
-  metal: new THREE.MeshLambertMaterial({ color: 0x9aa4ad }),
-  ivory: new THREE.MeshLambertMaterial({ color: 0xf2ead2 }),
-  white: new THREE.MeshLambertMaterial({ color: 0xffffff }),
-  black: new THREE.MeshBasicMaterial({ color: 0x111111 }),
-  wood: new THREE.MeshLambertMaterial({ color: 0x8b5a2b }),
-  bump: new THREE.MeshLambertMaterial({ color: 0xe0506a }),
-  purple: new THREE.MeshLambertMaterial({ color: 0x4a2a6a }),
-  gore: new THREE.MeshBasicMaterial({ color: 0xb00012 }),
-  leather: new THREE.MeshLambertMaterial({ color: 0x4a3020 }),
+  white: toon(0xffffff), black: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+  bump: toon(0xe0506a), purple: toon(0x4a2a6a), gore: new THREE.MeshBasicMaterial({ color: 0xb00012 }),
+  bruise: toon(0x5a3a7a), ivory: toon(IVORY),
 };
+const S = (r, w = 12, h = 9) => new THREE.SphereGeometry(r, w, h);
+const C = (rt, rb, h, n = 10) => new THREE.CylinderGeometry(rt, rb, h, n);
+const B = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 const G = {
-  skull: new THREE.SphereGeometry(0.2, 14, 10),
-  helmet: new THREE.SphereGeometry(0.214, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
-  horn: new THREE.ConeGeometry(0.045, 0.24, 6),
-  eye: new THREE.SphereGeometry(0.05, 10, 8),
-  pupil: new THREE.SphereGeometry(0.024, 8, 6),
-  nose: new THREE.SphereGeometry(0.042, 8, 6),
-  tooth: new THREE.BoxGeometry(0.016, 0.03, 0.014),
-  beard: new THREE.ConeGeometry(0.17, 0.34, 7),
-  bump: new THREE.SphereGeometry(0.055, 8, 6),
-  ring: new THREE.TorusGeometry(0.058, 0.02, 6, 12),
-  fist: new THREE.SphereGeometry(0.06, 8, 6),
-  shaft: new THREE.CylinderGeometry(0.022, 0.022, PADDLE_LEN, 6),
-  blade: new THREE.BoxGeometry(0.18, 0.026, 0.44),
-  torso: new THREE.CylinderGeometry(0.2, 0.27, 0.6, 10),
-  skirt: new THREE.CylinderGeometry(0.27, 0.31, 0.42, 10),
-  shoulder: new THREE.SphereGeometry(0.1, 8, 6),
-  neck: new THREE.CylinderGeometry(0.09, 0.09, 0.03, 8),
+  tooth: B(0.022, 0.034, 0.016),
+  bump: S(0.058, 8, 6),
+  ring: new THREE.TorusGeometry(0.062, 0.022, 6, 12),
+  socket: S(0.042, 8, 6),
+  neck: C(0.1, 0.1, 0.03, 8),
+  wound: S(0.07, 8, 6),
+  blade: (() => { const g = C(0.105, 0.105, 0.028, 14); g.scale(1, 1, 2.25); g.translate(0, 0, -(PADDLE_LEN - 0.24)); return g; })(),
+  paddle: bake([
+    [C(0.022, 0.022, PADDLE_LEN - 0.2, 7), WOOD, M4(0, 0, -(PADDLE_LEN - 0.2) / 2, Math.PI / 2)],
+    [C(0.03, 0.03, 0.2, 8), 0x3a2616, M4(0, 0, -0.06, Math.PI / 2)],
+    [C(0.03, 0.022, 0.12, 8), WOOD, M4(0, 0, -(PADDLE_LEN - 0.5), Math.PI / 2)],
+    [S(0.062, 10, 8), SKIN, null],
+    [S(0.032, 8, 6), 0x3a2616, M4(0, 0, 0.07)],
+  ]),
+  eye: (iris) => bake([[S(0.056, 12, 10), 0xffffff, M4(0, 0, 0, 0, 0, 0, 1, 1, 0.8)], [S(0.031, 10, 8), iris, M4(0, 0, -0.032, 0, 0, 0, 1, 1, 0.6)], [S(0.016, 8, 6), 0x050505, M4(0, 0, -0.046, 0, 0, 0, 1, 1, 0.6)]]),
+  horn: bake([[new THREE.ConeGeometry(0.05, 0.17, 7), IVORY, M4(0, 0.07, 0)], [new THREE.ConeGeometry(0.036, 0.15, 7), IVORY, M4(0.03, 0.2, 0, 0, 0, -0.45)], [C(0.056, 0.056, 0.03, 8), GOLD, M4(0, 0, 0)]]),
+  helmet: bake([
+    [new THREE.SphereGeometry(0.219, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), METAL, M4(0, 0.03, 0)],
+    [new THREE.TorusGeometry(0.219, 0.022, 6, 18), GOLD, M4(0, 0.035, 0, Math.PI / 2)],
+    [new THREE.TorusGeometry(0.219, 0.014, 5, 14, Math.PI), GOLD, M4(0, 0.035, 0, 0, Math.PI / 2, 0)],
+    [B(0.04, 0.14, 0.022), METAL, M4(0, -0.02, -0.218)],
+  ]),
+  armUp: bake([[C(0.068, 0.06, 1, 8), 0xffffff, M4(0, 0.5, 0)]]),
+  armFore: bake([[C(0.058, 0.05, 1, 8), SKIN, M4(0, 0.5, 0)], [S(0.064, 8, 6), SKIN, M4(0, 0, 0, 0, 0, 0, 1, 0.25, 1)], [C(0.064, 0.06, 0.34, 8), LEATHER, M4(0, 0.72, 0)], [C(0.067, 0.067, 0.04, 8), GOLD, M4(0, 0.56, 0)]]),
+  chestPlate: bake([
+    [new THREE.CylinderGeometry(0.295, 0.33, 0.44, 12, 1, true, Math.PI * 0.56, Math.PI * 0.88), METAL, null],
+    [new THREE.CylinderGeometry(0.299, 0.302, 0.05, 12, 1, true, Math.PI * 0.56, Math.PI * 0.88), GOLD, M4(0, 0.2, 0)],
+    [new THREE.CylinderGeometry(0.33, 0.334, 0.05, 12, 1, true, Math.PI * 0.56, Math.PI * 0.88), GOLD, M4(0, -0.2, 0)],
+    [S(0.05, 8, 6), GOLD, M4(0, 0.03, -0.312, 0, 0, 0, 1, 1, 0.5)],
+  ]),
+  pauldron: bake([[new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), METAL, null], [new THREE.TorusGeometry(0.15, 0.02, 5, 12), GOLD, M4(0, 0, 0, Math.PI / 2)], [new THREE.ConeGeometry(0.03, 0.09, 6), GOLD, M4(0, 0.17, 0)]]),
+  shield: (() => { const g = C(0.3, 0.3, 0.04, 18); g.rotateX(Math.PI / 2); return g; })(),
 };
-G.shaft.rotateX(Math.PI / 2); G.shaft.translate(0, 0, -PADDLE_LEN / 2);
-G.blade.translate(0, 0, -(PADDLE_LEN - 0.2));
 
 const FWD = new THREE.Vector3(0, 0, -1);
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 export function quatFromDir(dir, out) { return (out || new THREE.Quaternion()).setFromUnitVectors(FWD, dir); }
+
+// ---- bras : épaule -> coude -> main (deux segments, le coude plie vers le bas et l'extérieur)
+const UPPER = 0.31, FORE = 0.31, YAX = new THREE.Vector3(0, 1, 0);
+const _as = new THREE.Vector3(), _ae = new THREE.Vector3(), _ad = new THREE.Vector3(), _ab = new THREE.Vector3();
+export function makeArm(mat) {
+  const up = new THREE.Mesh(G.armUp, mat), fore = new THREE.Mesh(G.armFore, VCOL);
+  up.castShadow = true;
+  return { up, fore, el: new THREE.Object3D() };
+}
+function seg(mesh, a, b) {
+  _ad.copy(b).sub(a); const l = Math.max(0.001, _ad.length());
+  mesh.position.copy(a); mesh.quaternion.setFromUnitVectors(YAX, _ad.divideScalar(l)); mesh.scale.set(1, l, 1);
+}
+export function poseArm(arm, shoulder, hand, sideX, sideZ) {
+  _ad.copy(hand).sub(shoulder); const d = _ad.length();
+  if (d >= UPPER + FORE - 0.005 || d < 0.02) _ae.copy(shoulder).addScaledVector(_ad, 0.5);
+  else {
+    const a = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), h = Math.sqrt(Math.max(0, UPPER * UPPER - a * a));
+    _ad.divideScalar(d);
+    _ab.set(sideX * 0.6, -1, sideZ * 0.6); _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
+    _ae.copy(shoulder).addScaledVector(_ad, a).addScaledVector(_ab, h);
+  }
+  seg(arm.up, shoulder, _ae); seg(arm.fore, _ae, hand);
+}
 
 export function makePaddle() {
   const g = new THREE.Group();
-  const bladeMat = new THREE.MeshLambertMaterial({ color: 0xa87440 });
-  g.add(new THREE.Mesh(G.shaft, M.wood));
-  g.add(new THREE.Mesh(G.blade, bladeMat));
-  g.add(new THREE.Mesh(G.fist, M.skin));
+  const bladeMat = toon(0xb07a42);
+  const shaft = new THREE.Mesh(G.paddle, VCOL), blade = new THREE.Mesh(G.blade, bladeMat);
+  blade.castShadow = true;
+  g.add(shaft, blade);
   g.userData.bladeMat = bladeMat;
   return g;
 }
@@ -62,64 +98,98 @@ export function makeNameTag(text, color = '#ffffff') {
   x.fillStyle = color; x.fillText(text, 256, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
-  s.scale.set(0.8, 0.15, 1);
+  s.scale.set(0.6, 0.1125, 1);
   return s;
 }
+
+const shieldMats = {};
+function shieldMat(team, variant) { const k = team + '_' + (variant % 3); return shieldMats[k] || (shieldMats[k] = new THREE.MeshLambertMaterial({ map: shieldTex(TEAM_COLORS[team], variant) })); }
 
 export class Viking {
   constructor({ team = 0, name = '', seed = 0 } = {}) {
     this.team = team; this.name = name;
     this.root = new THREE.Group();
     this.alive = true; this.dying = -1; this.hp = 100; this.max = 100;
-    this.tunicMat = new THREE.MeshLambertMaterial({ color: TEAM_COLORS[team] });
-    const hairMat = new THREE.MeshLambertMaterial({ color: HAIR[Math.abs(seed) % HAIR.length] });
+    const sd = Math.abs(seed | 0);
+    const hair = HAIR[sd % HAIR.length], tc = TEAM_COLORS[team];
+    const tcDark = new THREE.Color(tc).multiplyScalar(0.62).getHex(), hairDark = new THREE.Color(hair).multiplyScalar(0.7).getHex();
+    this.tunicMat = toon(tc);
 
-    // ---- tête
+    // ---- tête (un seul maillage pour tout ce qui ne bouge pas)
     const h = this.head = new THREE.Group();
-    h.add(new THREE.Mesh(G.skull, M.skin));
-    const helm = new THREE.Mesh(G.helmet, M.metal); helm.position.y = 0.03; h.add(helm);
-    this.horns = [];
-    for (const s of [-1, 1]) {
-      const horn = new THREE.Mesh(G.horn, M.ivory);
-      horn.position.set(s * 0.215, 0.15, 0); horn.rotation.z = -s * 0.9; h.add(horn); this.horns.push(horn);
-    }
+    const parts = [
+      [S(0.2, 18, 14), SKIN, null],
+      [S(0.05, 8, 6), SKIN, M4(-0.2, -0.005, 0, 0, 0, 0, 0.6, 1, 0.8)], [S(0.05, 8, 6), SKIN, M4(0.2, -0.005, 0, 0, 0, 0, 0.6, 1, 0.8)],
+      [new THREE.SphereGeometry(0.209, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, M4(0, 0, 0, 0.62, 0, 0)],
+      [S(0.052, 10, 8), 0xe8957a, M4(0, -0.035, -0.205, 0, 0, 0, 1, 0.9, 1.1)],
+      [B(0.105, 0.034, 0.045), hairDark, M4(-0.082, 0.088, -0.182, 0, 0, -0.42)], [B(0.105, 0.034, 0.045), hairDark, M4(0.082, 0.088, -0.182, 0, 0, 0.42)],
+      [B(0.13, 0.062, 0.03), 0x2a0808, M4(0, -0.128, -0.17)],
+      [S(0.045, 8, 6), 0xc8404e, M4(0, -0.146, -0.168, 0, 0, 0, 1.2, 0.45, 0.6)],
+      [S(0.19, 12, 10), hair, M4(0, -0.25, -0.055, 0, 0, 0, 1, 1.12, 0.8)],
+      [new THREE.ConeGeometry(0.11, 0.3, 8), hair, M4(0, -0.47, -0.08, Math.PI)],
+      [C(0.036, 0.026, 0.2, 7), hair, M4(-0.11, -0.44, -0.11, 0, 0, 0.12)], [C(0.036, 0.026, 0.2, 7), hair, M4(0.11, -0.44, -0.11, 0, 0, -0.12)],
+      [S(0.034, 7, 5), GOLD, M4(-0.122, -0.545, -0.11)], [S(0.034, 7, 5), GOLD, M4(0.122, -0.545, -0.11)],
+      [new THREE.ConeGeometry(0.04, 0.18, 7), hair, M4(-0.085, -0.088, -0.198, 0, 0, 1.95)], [new THREE.ConeGeometry(0.04, 0.18, 7), hair, M4(0.085, -0.088, -0.198, 0, 0, -1.95)],
+    ];
+    const hm = new THREE.Mesh(bake(parts), VCOL); hm.castShadow = true; h.add(hm);
     this.eyes = []; this.sockets = []; this.rings = [];
+    this.eyeGeo = G.eye(IRIS[sd % IRIS.length]);
     for (const s of [-1, 1]) {
-      const eye = new THREE.Group(); eye.position.set(s * 0.078, 0.005, -0.168);
-      eye.add(new THREE.Mesh(G.eye, M.white));
-      const pu = new THREE.Mesh(G.pupil, M.black); pu.position.z = -0.036; eye.add(pu);
+      const eye = new THREE.Mesh(this.eyeGeo, VCOL); eye.position.set(s * 0.082, 0.012, -0.162); eye.rotation.y = -s * 0.12;
       h.add(eye); this.eyes.push(eye);
-      const so = new THREE.Mesh(G.pupil, M.gore); so.position.copy(eye.position); so.position.z += 0.012; so.scale.setScalar(1.7); so.visible = false; h.add(so); this.sockets.push(so);
-      const ring = new THREE.Mesh(G.ring, M.purple); ring.position.copy(eye.position); ring.position.z -= 0.012; ring.rotation.y = s * 0.35; ring.visible = false; h.add(ring); this.rings.push(ring);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.03), hairMat);
-      brow.position.set(s * 0.078, 0.07, -0.185); brow.rotation.z = s * 0.35; h.add(brow);
+      const so = new THREE.Mesh(G.socket, M.gore); so.position.set(s * 0.082, 0.012, -0.158); so.visible = false; h.add(so); this.sockets.push(so);
+      const ring = new THREE.Mesh(G.ring, M.purple); ring.position.set(s * 0.082, 0.012, -0.176); ring.rotation.y = s * 0.3; ring.visible = false; h.add(ring); this.rings.push(ring);
     }
-    const nose = new THREE.Mesh(G.nose, M.nose); nose.position.set(0, -0.04, -0.2); h.add(nose);
-    this.nosebleed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.075, 0.012), M.gore); this.nosebleed.position.set(0.008, -0.095, -0.203); this.nosebleed.visible = false; h.add(this.nosebleed);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.02), M.black); mouth.position.set(0, -0.118, -0.172); h.add(mouth);
+    this.nosebleed = new THREE.Mesh(B(0.034, 0.08, 0.012), M.gore); this.nosebleed.position.set(0.01, -0.098, -0.212); this.nosebleed.visible = false; h.add(this.nosebleed);
     this.teeth = [];
-    for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(G.tooth, M.white); t.position.set(-0.045 + i * 0.018, -0.107, -0.183); h.add(t); this.teeth.push(t); }
-    const beard = new THREE.Mesh(G.beard, hairMat); beard.rotation.x = Math.PI; beard.position.set(0, -0.3, -0.07); h.add(beard);
-    for (const s of [-1, 1]) { const mo = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.03), hairMat); mo.position.set(s * 0.06, -0.082, -0.19); mo.rotation.z = -s * 0.5; h.add(mo); }
+    for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(G.tooth, M.white); t.position.set(-0.042 + i * 0.028, -0.112, -0.186); h.add(t); this.teeth.push(t); }
     this.bumps = [];
     for (const p of [[0.08, 0.2, -0.09], [-0.1, 0.19, -0.03], [0.02, 0.23, 0.06], [-0.14, 0.09, -0.13], [0.14, 0.1, -0.12]]) {
       const b = new THREE.Mesh(G.bump, M.bump); b.position.set(p[0], p[1], p[2]); b.scale.setScalar(0.001); b.userData.s = 0; b.visible = false; h.add(b); this.bumps.push(b);
     }
-    this.tag = makeNameTag(name || ' ', team === 0 ? '#9fc4ff' : '#ffaa9f'); this.tag.position.y = 0.42; this.tag.scale.set(0.6, 0.1125, 1); h.add(this.tag);
+    // casque (peut s'envoler d'un coup de pagaie) et cornes (peuvent casser)
+    this.helmet = new THREE.Group();
+    const helm = new THREE.Mesh(G.helmet, VCOL); helm.castShadow = true; this.helmet.add(helm);
+    this.horns = [];
+    for (const s of [-1, 1]) { const horn = new THREE.Mesh(G.horn, VCOL2); horn.position.set(s * 0.185, 0.13, 0); horn.rotation.z = -s * 0.62; horn.scale.x = s; this.helmet.add(horn); this.horns.push(horn); }
+    h.add(this.helmet);
+    this.tag = makeNameTag(name || ' ', team === 0 ? '#9fc4ff' : '#ffaa9f'); this.tag.position.y = 0.5; h.add(this.tag);
     this.root.add(h);
 
-    // ---- torse
+    // ---- corps (torse, ventre, col de fourrure, ceinture, jambes, bottes : un seul maillage)
     const t = this.torso = new THREE.Group();
-    t.add(new THREE.Mesh(G.torso, this.tunicMat));
-    const sk = new THREE.Mesh(G.skirt, M.leather); sk.position.y = -0.5; t.add(sk);
-    for (const s of [-1, 1]) { const sh = new THREE.Mesh(G.shoulder, M.skin); sh.position.set(s * 0.24, 0.24, 0); t.add(sh); }
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.275, 0.06, 10), M.leather); belt.position.y = -0.27; t.add(belt);
-    this.neck = new THREE.Mesh(G.neck, M.gore); this.neck.position.y = 0.31; this.neck.visible = false; t.add(this.neck);
+    const body = [
+      [C(0.24, 0.29, 0.6, 14), tc, null],
+      [S(0.27, 12, 10), tc, M4(0, -0.12, -0.04, 0, 0, 0, 1, 0.9, 0.95)],
+      [S(0.115, 10, 8), tc, M4(-0.25, 0.22, 0)], [S(0.115, 10, 8), tc, M4(0.25, 0.22, 0)],
+      [new THREE.TorusGeometry(0.17, 0.062, 6, 12), 0xd9cbab, M4(0, 0.3, 0, Math.PI / 2)],
+      [C(0.3, 0.3, 0.07, 14), LEATHER, M4(0, -0.27, 0)],
+      [B(0.1, 0.1, 0.03), GOLD, M4(0, -0.27, -0.3)],
+      [C(0.3, 0.33, 0.25, 14), tcDark, M4(0, -0.42, 0)],
+      [C(0.09, 0.08, 0.34, 8), 0x5a4632, M4(-0.125, -0.7, 0)], [C(0.09, 0.08, 0.34, 8), 0x5a4632, M4(0.125, -0.7, 0)],
+      [B(0.16, 0.12, 0.27), 0x3a2616, M4(-0.125, -0.9, -0.04)], [B(0.16, 0.12, 0.27), 0x3a2616, M4(0.125, -0.9, -0.04)],
+      [C(0.1, 0.1, 0.05, 8), 0xd9cbab, M4(-0.125, -0.83, 0)], [C(0.1, 0.1, 0.05, 8), 0xd9cbab, M4(0.125, -0.83, 0)],
+    ];
+    const bm = new THREE.Mesh(bake(body), VCOL); bm.castShadow = true; t.add(bm);
+    this.neck = new THREE.Mesh(G.neck, M.gore); this.neck.position.y = 0.33; this.neck.visible = false; t.add(this.neck);
+    // armure : épaulières, plastron, bouclier dans le dos — chaque pièce saute sous les coups
+    const plate = new THREE.Mesh(G.chestPlate, VCOL2); plate.position.set(0, -0.01, 0);
+    const pl = new THREE.Mesh(G.pauldron, VCOL2); pl.position.set(-0.27, 0.26, 0); pl.rotation.z = 0.45;
+    const pr = new THREE.Mesh(G.pauldron, VCOL2); pr.position.set(0.27, 0.26, 0); pr.rotation.z = -0.45;
+    const sh = new THREE.Mesh(G.shield, shieldMat(team, sd)); sh.position.set(0, 0, 0.31);
+    this.armor = [pl, plate, pr, sh];
+    for (const a of this.armor) { a.castShadow = true; t.add(a); }
+    this.wounds = [];
+    for (const p of [[0.1, 0.1, -0.235], [-0.12, -0.06, -0.265], [0.21, -0.02, -0.16], [-0.04, 0.2, -0.215], [-0.22, 0.08, -0.12]]) {
+      const w = new THREE.Mesh(G.wound, M.gore); w.position.set(p[0], p[1], p[2]); w.scale.set(1, 1.2, 0.3); w.lookAt(p[0] * 3, p[1], p[2] * 3); w.visible = false; t.add(w); this.wounds.push(w);
+    }
     this.root.add(t);
 
-    // ---- mains + pagaies
+    // ---- mains + pagaies, bras
     this.hands = [makePaddle(), makePaddle()];
     this.root.add(this.hands[0], this.hands[1]);
+    this.arms = [makeArm(this.tunicMat), makeArm(this.tunicMat)];
+    for (const a of this.arms) this.root.add(a.up, a.fore);
 
     this.cur = [this.head, this.hands[0], this.hands[1]];
     this.tgt = [0, 1, 2].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() }));
@@ -141,7 +211,17 @@ export class Viking {
     _e.setFromQuaternion(this.head.quaternion);
     this.torso.position.set(this.head.position.x, this.head.position.y - 0.52, this.head.position.z);
     this.torso.rotation.set(0, _e.y, 0);
+    this._arms(_e.y);
   }
+  _arms(yaw) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), t = this.torso.position;
+    for (let i = 0; i < 2; i++) {
+      const sg = i ? 1 : -1;
+      _as.set(t.x + sg * 0.25 * c, t.y + 0.22, t.z - sg * 0.25 * s);
+      poseArm(this.arms[i], _as, this.hands[i].position, sg * c, -sg * s);
+    }
+  }
+  setArmsVisible(v) { for (const a of this.arms) a.up.visible = a.fore.visible = v; }
 
   headPos(out) { return this.head.getWorldPosition(out); }
   torsoPos(out) { return this.torso.getWorldPosition(out); }
@@ -155,13 +235,39 @@ export class Viking {
     for (const b of this.bumps) if (b.visible) { const s = b.scale.x + (b.userData.s - b.scale.x) * Math.min(1, dt * 10); b.scale.setScalar(s); }
   }
 
+  _fly(mesh, fx, from, life = 22, radius = 0.1) { // une pièce saute : copie qui vole, original caché
+    const d = new THREE.Mesh(mesh.geometry, mesh.material);
+    mesh.getWorldQuaternion(d.quaternion);
+    fx.addDebris(d, from, _v2.set((Math.random() - 0.5) * 4, 3 + Math.random() * 2, (Math.random() - 0.5) * 4), life, radius);
+  }
+
   // ---- dégâts visibles. fx peut être nul (portrait miniature : pas de particules)
   hitFx(kind, fx, dir, gore = true) {
     const hp = this.headPos(_v);
     const d = dir || _v2.set(0, 0.3, 0);
+    const helmOn = this.helmet.visible;
     switch (kind) {
+      case 'helm': {
+        if (helmOn) {
+          this.helmet.visible = false;
+          if (fx) {
+            const g = new THREE.Group(); g.add(new THREE.Mesh(G.helmet, VCOL));
+            this.horns.forEach((hn) => { if (hn.visible) { const c = new THREE.Mesh(G.horn, VCOL2); c.position.copy(hn.position); c.rotation.copy(hn.rotation); c.scale.copy(hn.scale); g.add(c); } });
+            fx.addDebris(g, hp, new THREE.Vector3(d.x * 2.5 + (Math.random() - 0.5) * 2, 4.2, d.z * 2.5 + (Math.random() - 0.5) * 2), 26, 0.15);
+            fx.sparks(hp, 16); sfx.clang();
+          }
+        } else if (fx) fx.blood(hp, 8, d);
+        break;
+      }
+      case 'armor': {
+        const tp = this.torsoPos(new THREE.Vector3());
+        const a = this.armor.find(x => x.visible);
+        if (a) { a.visible = false; if (fx) { this._fly(a, fx, a.getWorldPosition(new THREE.Vector3()), 22, 0.12); fx.sparks(tp, 18); sfx.clang(); } }
+        else if (fx) fx.blood(tp, 10, d);
+        break;
+      }
       case 'bump': {
-        let b = this.bumps.find(x => !x.visible) || this.bumps[(Math.random() * this.bumps.length) | 0];
+        const b = this.bumps.find(x => !x.visible) || this.bumps[(Math.random() * this.bumps.length) | 0];
         b.visible = true; b.userData.s = Math.min(2.6, b.userData.s + 1);
         if (fx) { fx.sparks(hp, 8); sfx.pop(); }
         break;
@@ -176,7 +282,7 @@ export class Viking {
         const t = this.teeth.find(x => x.visible);
         if (t) {
           t.visible = false;
-          if (fx) { const m = new THREE.Mesh(G.tooth, M.white); m.scale.setScalar(2.2); m.userData.baseScale = 2.2; fx.addDebris(m, hp, _v2.set(d.x * 2 + (Math.random() - 0.5) * 2, 2.5 + Math.random() * 1.5, d.z * 2 + (Math.random() - 0.5) * 2), 25, 0.03); sfx.tink(); }
+          if (fx) { const m = new THREE.Mesh(G.tooth, M.white); m.scale.setScalar(2.2); m.userData.baseScale = 2.2; fx.addDebris(m, hp, new THREE.Vector3(d.x * 2 + (Math.random() - 0.5) * 2, 2.5 + Math.random() * 1.5, d.z * 2 + (Math.random() - 0.5) * 2), 25, 0.03); sfx.tink(); }
         }
         if (fx) fx.blood(hp, 10, d);
         break;
@@ -186,11 +292,10 @@ export class Viking {
         if (i >= 0) {
           this.eyes[i].visible = false; this.sockets[i].visible = true;
           if (fx) {
-            const g = new THREE.Group(); g.add(new THREE.Mesh(G.eye, M.white));
-            const pu = new THREE.Mesh(G.pupil, M.black); pu.position.z = -0.036; g.add(pu);
-            const nerve = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.004, 0.14, 5), M.gore); nerve.rotation.x = Math.PI / 2; nerve.position.z = 0.1; g.add(nerve);
+            const g = new THREE.Group(); g.add(new THREE.Mesh(this.eyeGeo, VCOL));
+            const nerve = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.004, 0.16, 5), M.gore); nerve.rotation.x = Math.PI / 2; nerve.position.z = 0.11; g.add(nerve);
             g.scale.setScalar(1.5); g.userData.baseScale = 1.5;
-            fx.addDebris(g, hp, _v2.set(d.x * 2.5 + (Math.random() - 0.5) * 2, 3 + Math.random() * 1.5, d.z * 2.5 + (Math.random() - 0.5) * 2), 30, 0.07);
+            fx.addDebris(g, hp, new THREE.Vector3(d.x * 2.5 + (Math.random() - 0.5) * 2, 3 + Math.random() * 1.5, d.z * 2.5 + (Math.random() - 0.5) * 2), 30, 0.07);
             sfx.pop(); sfx.squish();
           }
         }
@@ -198,15 +303,16 @@ export class Viking {
         break;
       }
       case 'horn': {
-        const hn = this.horns.find(x => x.visible);
-        if (hn) {
-          hn.visible = false;
-          if (fx) { const m = new THREE.Mesh(G.horn, M.ivory); fx.addDebris(m, hp, _v2.set((Math.random() - 0.5) * 3, 3.2, (Math.random() - 0.5) * 3), 25, 0.05); sfx.crack(); }
-        } else if (fx) fx.blood(hp, 10, d);
+        const hn = helmOn ? this.horns.find(x => x.visible) : null;
+        if (hn) { hn.visible = false; if (fx) { this._fly(hn, fx, hp.clone(), 25, 0.05); sfx.crack(); } }
+        else if (fx) fx.blood(hp, 10, d);
         break;
       }
-      default:
-        if (fx) fx.blood(this.torsoPos(_v), 9, d);
+      default: { // coup au corps sans armure : plaie (ou bleu si le gore est coupé)
+        const w = this.wounds.find(x => !x.visible);
+        if (w) { w.material = gore ? M.gore : M.bruise; w.visible = true; }
+        if (fx) fx.blood(this.torsoPos(new THREE.Vector3()), 12, d);
+      }
     }
     if (!gore && fx && kind !== 'bump') fx.sparks(hp, 6);
   }
@@ -215,7 +321,6 @@ export class Viking {
     if (this.dying >= 0 || !this.alive) return;
     this.alive = false; this.dying = 0; this.onSplash = onSplash || null;
     this.fallSide = this.head.position.x >= 0 ? 1 : -1;
-    this.fallOff.set(0, 0, 0);
     this.tag.visible = false;
     if (fx) {
       sfx.scream();
@@ -239,29 +344,32 @@ export class Viking {
     this.torso.position.copy(this.baseT).add(off);
     this.torso.rotation.z = -this.fallSide * Math.min(1.5, t * 2.2);
     for (let i = 0; i < 3; i++) { if (i === 0 && !headAttached) continue; this.cur[i].position.copy(this.base[i]).add(off); if (i > 0) this.cur[i].rotateX(dt * 5); }
+    this._arms(this.torso.rotation.y);
     if (t > 1.15) {
       this.dying = -1;
-      this.torso.visible = false; this.hands[0].visible = false; this.hands[1].visible = false;
+      this.torso.visible = false; this.hands[0].visible = false; this.hands[1].visible = false; this.setArmsVisible(false);
       if (headAttached) this.head.visible = false;
       if (this.onSplash) this.onSplash(this.torsoPos(new THREE.Vector3()));
     }
   }
 
   reset(fx) {
-    if (fx) fx.removeDebris && fx.removeDebris(this.head);
+    if (fx && fx.removeDebris) fx.removeDebris(this.head);
     if (this.head.parent !== this.root) this.root.add(this.head);
     this.head.scale.setScalar(1); this.head.rotation.set(0, 0, 0);
     this.alive = true; this.dying = -1; this.hp = this.max;
     this.head.visible = this.torso.visible = this.hands[0].visible = this.hands[1].visible = true;
-    this.torso.rotation.set(0, 0, 0);
-    this.neck.visible = false; this.nosebleed.visible = false; this.tag.visible = true;
+    this.torso.rotation.set(0, 0, 0); this.setArmsVisible(true);
+    this.neck.visible = false; this.nosebleed.visible = false; this.tag.visible = true; this.helmet.visible = true;
     for (const e of this.eyes) e.visible = true;
     for (const s of this.sockets) s.visible = false;
     for (const r of this.rings) r.visible = false;
     for (const t of this.teeth) t.visible = true;
     for (const h of this.horns) h.visible = true;
+    for (const a of this.armor) a.visible = true;
+    for (const w of this.wounds) w.visible = false;
     for (const b of this.bumps) { b.visible = false; b.userData.s = 0; b.scale.setScalar(0.001); }
-    for (const hd of this.hands) hd.userData.bladeMat.color.set(0xa87440);
+    for (const hd of this.hands) hd.userData.bladeMat.color.set(0xb07a42);
     this.hasTgt = false;
   }
 
