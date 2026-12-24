@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drakkar Baston</title>
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta property="og:title" content="Drakkar Baston">
+<meta property="og:description" content="Rame, aborde, et démolis le viking d'en face à coups de pagaie. Jeu VR pour casque Meta Quest.">
+<meta property="og:image" content="https://enjoy.lu/drakkar/partage.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://enjoy.lu/drakkar/">
+<meta property="og:type" content="website">
+
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #140c06; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f4e6c4; }
+  canvas { display: block; }
+  #overlay, #lost { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(20, 12, 6, 0.82); z-index: 10; }
+  #lost { display: none; z-index: 20; }
+  .card { max-width: 640px; margin: 16px; padding: 28px 32px; background: #2a1a0c; border: 3px solid #c9963a; border-radius: 14px; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 2px; color: #ffd76a; }
+  .sub { margin: 0 0 20px; font-size: 17px; color: #d8c8a8; }
+  button { display: block; width: 100%; margin: 10px 0; padding: 18px; font-size: 24px; font-weight: 700; border: 0; border-radius: 10px; cursor: pointer; color: #2a1a0c; background: #ffd76a; }
+  button.second { background: #c9a878; font-size: 19px; padding: 13px; }
+  #btnVR { display: none; }
+  #novr, #addr { display: none; font-size: 15px; color: #d8c8a8; margin: 12px 0; line-height: 1.5; }
+  #addr { background: #1a0f06; border-radius: 8px; padding: 12px; }
+  .url { font-size: 21px; font-weight: 700; color: #9fd0ff; word-break: break-all; }
+  #msg { color: #ff9a8a; min-height: 20px; font-size: 15px; }
+  ul { text-align: left; font-size: 15px; line-height: 1.55; color: #e6d8b8; padding-left: 20px; margin: 14px 0 4px; }
+  #help { display: none; position: fixed; left: 10px; bottom: 10px; z-index: 5; background: rgba(20, 12, 6, 0.7); padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.5; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.7); z-index: 4; pointer-events: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<div id="overlay">
+  <div class="card">
+    <h1>DRAKKAR BASTON</h1>
+    <p class="sub">Rame, aborde, et démolis le viking d'en face à coups de pagaie.</p>
+    <div id="addr"></div>
+    <button id="btnJoin">Rejoindre les vikings</button>
+    <div id="choice" style="display:none">
+      <button id="btnVR">Entrer en VR</button>
+      <button id="btnScreen" class="second">Jouer sur l'écran</button>
+    </div>
+    <div id="solo" style="display:none;font-size:15px;color:#9fd0ff;margin:8px 0">Mode solo : tu joues contre les robots. Pour jouer à plusieurs, il faut lancer le serveur sur un ordinateur.</div>
+    <div id="novr">Ce navigateur n'a pas de casque VR : tu peux jouer ici au clavier et à la souris, ou ouvrir cette page dans le navigateur d'un casque Meta Quest.</div>
+    <div id="msg"></div>
+    <ul>
+      <li><b>En VR :</b> chaque manette tient une pagaie. Plonge-la dans l'eau sur le côté et tire vers l'arrière pour avancer.</li>
+      <li><b>Salle de sport :</b> frappe les gongs avec ta pagaie pour régler la partie, puis le gros gong doré <b>DÉPART</b>.</li>
+      <li>Quand le navigateur le demande, autorise le micro pour parler aux autres vikings.</li>
+    </ul>
+  </div>
+</div>
+<div id="lost"><div class="card"><h1>Connexion perdue</h1><p class="sub">Le serveur ne répond plus. Vérifie qu'il tourne sur le portable, puis recharge la page.</p><button onclick="location.reload()">Recharger</button></div></div>
+<div id="cross"></div>
+<div id="help">
+  <b>Souris</b> : regarder · <b>clic gauche / droit</b> : coup de pagaie droite / gauche<br>
+  <b>← / →</b> : ramer à gauche / à droite · <b>↑</b> : les deux côtés<br>
+  Salle : <b>Entrée</b> départ · <b>1 / 2</b> équipage − / + · <b>R</b> robots · <b>F</b> force · <b>G</b> gore · <b>N</b> nouvel ennemi · <b>V</b> voix
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
