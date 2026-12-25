@@ -965,6 +965,7 @@ renderList();
     return false;
   }
   async function debut() {
+    if (!CFG.API_URL && !/^(localhost|127\.)/.test(location.hostname)) { el('aTitre').textContent = 'Bientôt disponible'; el('aErr').textContent = 'Ce service d’audioguides ouvre prochainement.'; return; }
     if (!id) { el('aTitre').textContent = 'Lien incomplet'; el('aErr').textContent = 'Demandez à votre guide le lien complet de la visite.'; return; }
     const jeton = stock.get('guide-jeton');
     if (q.get('apercu') && jeton) {

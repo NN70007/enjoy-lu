@@ -537,7 +537,10 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   $('bRetourEd2').onclick = () => ouvrirEditeur();
 
   /* ---------- départ ---------- */
-  if (jeton) chargerTours(); else montrer('vConnexion');
+  if (!CFG.API_URL && !/^(localhost|127\.)/.test(location.hostname)) {
+    montrer('vConnexion'); $('email').disabled = true; $('bEmail').disabled = true;
+    $('mEmail').textContent = 'Le service ouvre prochainement : la connexion n’est pas encore active.';
+  } else if (jeton) chargerTours(); else montrer('vConnexion');
 })();
 </script>
 </body>
