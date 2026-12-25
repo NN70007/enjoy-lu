@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="theme-color" content="#1d2a2c">
+<title>Kakheti by car · Tsinandali → Telavi → Gremi → Nekresi → Kvareli</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+/* Layout: carte en haut, lecteur collant, liste des étapes en dessous */
+:root{
+  --bg:#f3f4f2; --surface:#ffffff; --fg:#1b2224; --muted:#5d686b; --line:#d9dddb;
+  --ria:#1f6f6b; --ria-soft:#e1efed; --red:#b3262e; --titan:#8a9599;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121819; --surface:#1b2325; --fg:#e8eceb; --muted:#9aa5a7; --line:#2c3638;
+  --ria:#4fb3ab; --ria-soft:#1d3433; --red:#e0565d; --titan:#a7b1b4; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--sans);-webkit-text-size-adjust:100%;
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+#map{height:42vh;min-height:260px;width:100%;background:var(--line)}
+.mapwrap{position:relative}
+.map-btn{position:absolute;right:12px;bottom:12px;z-index:800;background:var(--surface);color:var(--fg);
+  border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.2);padding:10px 14px;font-size:14px}
+.map-btn.north{right:auto;left:12px;width:44px;padding:10px 0;font-weight:800}
+.map-btn[aria-pressed="true"]{background:var(--ria);color:#fff;border-color:var(--ria)}
+[hidden]{display:none!important}
+.ask{display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:4px}
+.ask textarea{width:100%;min-height:70px;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);resize:vertical}
+.ask .links{display:flex;gap:8px;flex-wrap:wrap}
+.ask a{flex:1;min-width:90px;text-align:center;text-decoration:none;font-weight:600;padding:11px 12px;border-radius:10px;background:var(--ria);color:#fff}
+.ask a.main{font-size:17px;padding:14px}
+.ask .alt{font-size:13px;color:var(--muted)}
+.ask .alt a{display:inline;flex:none;min-width:0;padding:0;background:none;color:var(--ria);text-decoration:underline}
+.ask .ctx{font-size:13px;color:var(--muted)}
+.info{font-size:14px;color:var(--muted);background:var(--ria-soft);border-radius:10px;padding:10px 12px;max-height:9em;overflow:auto}
+.info a{color:var(--ria)}
+.extras{display:grid;gap:10px;padding-block:10px 0}
+.around .stop-item{grid-template-columns:30px 1fr auto}
+.arrow{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;font-weight:800;color:#fff;background:#d9822b;transition:transform .25s}
+.around-btns{display:flex;flex-direction:column;gap:6px}
+.around-btns a.gbtn{flex:none;min-width:0;padding:8px 12px;font-size:14px;text-align:center}
+#viseBtn[aria-pressed="true"]{background:#d9822b;color:#fff}
+.extras:empty{display:none}
+.wrap{padding-inline:16px;max-width:680px;margin:0 auto}
+.player{position:sticky;top:0;z-index:500;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:12px 16px calc(12px);padding-top:calc(12px + env(safe-area-inset-top,0px))}
+.player-inner{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--titan);flex:none}
+.dot.on{background:var(--ria);box-shadow:0 0 0 4px var(--ria-soft)}
+.dot.warn{background:var(--red)}
+.now{font-weight:650;font-size:17px;line-height:1.3;text-wrap:balance}
+.next{font-size:14px;color:var(--muted)}
+.next b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:10px;padding:11px 16px;cursor:pointer;
+  background:var(--ria-soft);color:var(--ria);font-weight:600}
+button.primary{background:var(--ria);color:#fff;flex:1;font-size:17px;padding:14px}
+button.stop{background:transparent;color:var(--red);border:1px solid var(--line)}
+button:focus-visible{outline:3px solid var(--ria);outline-offset:2px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+ol.stops{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:1px;
+  background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stop-item{background:var(--surface);padding:12px 14px;display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center}
+.num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;
+  background:var(--ria-soft);color:var(--ria);font-variant-numeric:tabular-nums}
+.stop-item.done .num{background:var(--ria);color:#fff}
+.stop-item.playing{background:var(--ria-soft)}
+.stop-name{font-weight:600;min-width:0}
+.stop-meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.stop-item button{padding:8px 12px;font-size:14px}
+.settings{display:grid;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+label{font-size:14px;color:var(--muted);display:grid;gap:6px}
+select,input[type=range]{width:100%;font:inherit}
+select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.confirm{display:grid;gap:10px;padding:12px;border-radius:10px;background:var(--ria-soft)}
+.confirm p{margin:0;font-size:15px}
+button.danger{background:var(--red);color:#fff}
+.note{font-size:13px;color:var(--muted);margin:14px 0 32px}
+.user-dot{width:18px;height:18px;border-radius:50%;background:#2a7de1;border:3px solid #fff;box-shadow:0 0 0 2px rgba(42,125,225,.35)}
+.user-loc{position:relative;width:96px;height:96px;pointer-events:none}
+.user-loc .user-dot{position:absolute;left:36px;top:36px;box-sizing:border-box;width:24px;height:24px}
+.user-cone{position:absolute;inset:0;transform-origin:50% 50%;display:none}
+.user-loc.has-heading .user-cone{display:block}
+.pin{width:26px;height:26px;border-radius:50%;background:var(--ria);color:#fff;font:700 12px/26px var(--sans);text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pin.done{background:var(--titan)}
+.pin.food{background:var(--red);width:24px;height:24px;line-height:24px;border-radius:6px}
+.num.food{background:var(--red);color:#fff;border-radius:7px}
+.pin.sight,.num.sight{background:var(--ria);font-style:italic}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="mapwrap"><div id="map" role="img" aria-label="Route map"></div>
+<button id="orientBtn" class="map-btn" aria-pressed="false">Orient map</button>
+<button id="northBtn" class="map-btn north" aria-label="North up">N</button></div>
+
+<div class="player">
+  <div class="player-inner">
+    <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS off · press Start</span></div>
+    <div class="now" id="now">Ready for the drive</div>
+    <div class="next" id="next"></div>
+    <div class="next" id="prog" hidden></div>
+    <div class="row">
+      <button class="primary" id="startBtn">Start the tour</button>
+      <button class="stop" id="stopBtn" hidden>Stop voice</button>
+    </div>
+    <div class="row">
+      <button id="moreBtn">Tell me more</button>
+      <button id="askBtn">Ask a question</button>
+      <button id="aroundBtn">Around me</button>
+    </div>
+  </div>
+</div>
+
+<section class="wrap extras">
+    <div class="info" id="info" hidden></div>
+    <div class="ask" id="askBox" hidden>
+      <div class="ctx" id="askCtx"></div>
+      <label for="qText">Your question (tap the keyboard microphone to dictate), then “Ask”: Google answers at once
+        <textarea id="qText" placeholder="E.g. who built this place?"></textarea>
+      </label>
+      <div class="row">
+        <button id="qClear" class="stop">Clear question</button>
+        <button id="askClose" class="stop">Close</button>
+      </div>
+      <div class="links">
+        <a id="askGoogle" class="main" target="_blank" rel="noopener">Ask Google AI</a>
+      </div>
+      <div class="alt">Other AIs: <a id="askGpt" target="_blank" rel="noopener">ChatGPT</a> · <a id="askClaude" target="_blank" rel="noopener">Claude</a></div>
+    </div>
+    <div class="ask around" id="aroundBox" hidden>
+      <div class="row">
+        <button id="viseBtn" aria-pressed="false">Point at it</button>
+        <button id="aroundRefresh">Refresh</button>
+        <button id="aroundClose" class="stop">Close</button>
+      </div>
+      <div class="ctx" id="aroundStatus"></div>
+      <ol class="stops" id="aroundList"></ol>
+      <div class="alt">Places listed on Wikipedia around your position. “Point at it” mode: hold the phone flat, its top pointing at what interests you.</div>
+    </div>
+</section>
+
+<main class="wrap">
+  <h2>Stops</h2>
+  <ol class="stops" id="stops"></ol>
+
+  <h2 id="foodTitle" hidden>On the way back</h2>
+  <ol class="stops" id="food"></ol>
+
+  <h2>Voice</h2>
+  <div class="settings">
+    <label for="voiceSel">English voice
+      <select id="voiceSel"></select>
+    </label>
+    <label for="rate">Reading speed
+      <input type="range" id="rate" min="0.8" max="1.2" step="0.05" value="1">
+    </label>
+    <div class="row">
+      <button id="testBtn">Test the voice</button>
+    </div>
+  </div>
+  <h2>Tour</h2>
+  <div class="settings">
+    <button id="gpxBtn">Download the GPX (watch)</button>
+    <button id="resetBtn" class="stop">Restart the tour from zero</button>
+    <div id="confirmBox" class="confirm" hidden role="alertdialog" aria-labelledby="confirmTitle">
+      <p id="confirmTitle"><b>Are you sure you want to restart the tour from zero?</b><br>All stops will be marked as not heard and the introduction will play again.</p>
+      <div class="row">
+        <button id="confirmYes" class="danger">Yes, restart</button>
+        <button id="confirmNo">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <p class="note">This is a driving tour: the passenger handles the phone, never the driver. Keep this page open and the screen on during the drive: the phone stops sending its position when it is locked. If a description does not start, press “Listen”. For a more natural voice on iPhone: Settings › Accessibility › Spoken Content › Voices › English, then download an “enhanced” or “premium” voice.</p>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+<script>
+const WAYPOINTS = [[41.6934, 44.8015], [41.743, 45.801], [41.89637, 45.56699], [41.91731, 45.47603], [42.00214, 45.66015], [41.9719, 45.75894], [41.93614, 45.83341], [41.743, 45.801], [41.6934, 44.8015]];
+let TRACK = [[41.6932,44.80141],[41.69689,44.80928],[41.69198,44.81451],[41.68408,44.88411],[41.69302,44.96193],[41.68815,45.02105],[41.69965,45.05092],[41.69158,45.07503],[41.67683,45.08756],[41.67054,45.12096],[41.67755,45.14724],[41.68644,45.159],[41.70827,45.21273],[41.70318,45.23887],[41.70481,45.35203],[41.7156,45.38796],[41.71418,45.39727],[41.72161,45.40846],[41.71777,45.42662],[41.71947,45.4513],[41.70395,45.49426],[41.68017,45.52925],[41.66167,45.52836],[41.64861,45.54138],[41.64222,45.58318],[41.64156,45.6561],[41.63123,45.69644],[41.63103,45.72622],[41.62604,45.74708],[41.62711,45.80735],[41.63716,45.82651],[41.6761,45.8376],[41.69471,45.86568],[41.70625,45.87314],[41.70797,45.85919],[41.73469,45.82397],[41.74306,45.80101],[41.75105,45.81534],[41.77261,45.77693],[41.80147,45.75195],[41.8092,45.71901],[41.82334,45.70187],[41.83292,45.66806],[41.85527,45.65098],[41.86404,45.62355],[41.88034,45.60772],[41.88886,45.57979],[41.89958,45.57063],[41.89709,45.56813],[41.89704,45.57086],[41.89804,45.5721],[41.91167,45.55589],[41.91606,45.54689],[41.91687,45.53468],[41.92112,45.50756],[41.91923,45.49826],[41.91909,45.48559],[41.91737,45.4759],[41.91896,45.48556],[41.91961,45.50094],[41.93867,45.51046],[41.95718,45.52475],[41.95809,45.52678],[41.95842,45.54158],[41.98877,45.58324],[42.00252,45.59402],[42.00079,45.60409],[41.99892,45.64138],[42.00074,45.65279],[41.99987,45.65609],[42.00115,45.65984],[42.00321,45.66127],[42.00294,45.65922],[42.00227,45.65992],[42.00294,45.65922],[42.00333,45.66078],[42.00093,45.66713],[42.00082,45.67011],[42.00013,45.67166],[41.98635,45.68064],[41.98065,45.68816],[41.94989,45.74976],[41.96711,45.75282],[41.97131,45.75604],[41.97191,45.75893],[41.97131,45.75604],[41.96711,45.75282],[41.94977,45.75],[41.94085,45.76809],[41.93393,45.78485],[41.93061,45.79997],[41.93021,45.80332],[41.93082,45.81917],[41.92964,45.82597],[41.92834,45.82641],[41.92499,45.82551],[41.92523,45.82676],[41.9282,45.82892],[41.92884,45.82792],[41.93659,45.82974],[41.93612,45.83345],[41.93659,45.82974],[41.92426,45.82497],[41.89499,45.82608],[41.85111,45.81249],[41.85078,45.8064],[41.82388,45.7697],[41.82164,45.75812],[41.80625,45.73832],[41.80128,45.75224],[41.77261,45.77693],[41.75109,45.815],[41.74306,45.80101],[41.73469,45.82397],[41.71861,45.84208],[41.70322,45.87088],[41.69471,45.86568],[41.6761,45.8376],[41.63716,45.82651],[41.62711,45.80735],[41.62604,45.74708],[41.63103,45.72622],[41.63123,45.69644],[41.64156,45.6561],[41.64222,45.58318],[41.64861,45.54138],[41.66127,45.52851],[41.68017,45.52925],[41.70395,45.49426],[41.71947,45.4513],[41.71777,45.42662],[41.72171,45.40785],[41.70498,45.35253],[41.70335,45.23891],[41.70841,45.21272],[41.68626,45.15832],[41.67767,45.14715],[41.67069,45.12106],[41.67683,45.08791],[41.69174,45.07504],[41.69976,45.05092],[41.68832,45.02096],[41.69294,44.9576],[41.68423,44.88425],[41.69423,44.82577],[41.69194,44.81503],[41.69697,44.80941],[41.6932,44.80141]];   // OSRM car route (simplified, validated); the phone loads the detailed road geometry
+const INTRO = "Hello, and welcome to Kakheti, the wine country of Georgia. Today's loop from Tbilisi is about three hundred and forty kilometres, a little over five and a half hours of driving in total, so settle in. Kakheti is the easternmost region of Georgia. It lies in the valley of the Alazani river, under the wall of the Greater Caucasus, and it produces most of the country's wine. For centuries it was also a kingdom of its own, with its capital first at Gremi and then at Telavi, and it stood on the front line against the Persian empire. You will see both capitals today. The plan is this. We drive east on the Kakheti highway through Sagarejo and Gurjaani. First stop, the Tsinandali estate of the poet-prince Alexander Chavchavadze. Then the royal fortress of Telavi, the citadel of Gremi, the hilltop monastery of Nekresi, and finally a wine tunnel cut into the mountain at Kvareli, for a tasting and a late lunch. I will speak when we reach each place, and twice on the road. If I stay silent, press Listen. One request: the driver keeps their eyes on the road, and the passenger looks after the phone. Enjoy the drive.";
+const STOPS = [{"id": "sagarejo", "name": "On the road · Eight thousand vintages", "lat": 41.70481, "lon": 45.35203, "radius": 450, "text": "We are now in Kakheti, passing the town of Sagarejo. The hills to the north are the Gombori range, which separates us from the Alazani valley. Let me tell you why wine matters so much here. In 2017, archaeologists published the analysis of pottery jars found at two Neolithic villages south of Tbilisi. The clay still carried chemical traces of grape wine, and the jars were about eight thousand years old, from around 6000 BC. It is the oldest evidence of winemaking found anywhere so far. The traditional method has hardly changed. The grapes are crushed and poured, juice, skins, stalks and pips together, into a qvevri, a large egg-shaped clay jar buried up to its neck in the ground. The earth keeps it cool. The wine ferments and then rests on its skins for months. For white grapes this gives the famous amber wine, deep in colour and tannic like a red. UNESCO put qvevri winemaking on its list of intangible cultural heritage in 2013. Georgia counts more than five hundred native grape varieties. Two names are enough for today: Rkatsiteli, the main white, and Saperavi, the main red, whose name means dye, because even its juice is red. Our first stop is a bit over an hour ahead."}, {"id": "bakurtsikhe", "name": "On the road · The Alazani valley", "lat": 41.70625, "lon": 45.87314, "radius": 450, "text": "Here at Bakurtsikhe we leave the highway and turn towards Gurjaani and Telavi. You are now in the Alazani valley, the heart of Kakheti. The river Alazani runs along its floor, and on a clear day the snowy wall to your right is the Greater Caucasus. Beyond it lies Dagestan, in Russia. This flat, sheltered valley is one long vineyard. Many of the village names on the road signs are also names on wine labels: Mukuzani, Akhasheni, Gurjaani, Tsinandali, Napareuli, Kindzmarauli. Georgian wines are often named after the place where the grapes grow, in the way of Burgundy. The harvest, called rtveli, takes place in September and October, and whole families come back from the city for it. In winter the vines are bare and the cellars are quiet, which is a good moment to visit. A word about the Georgian table. A feast is called a supra, and it is led by a toastmaster, the tamada, who proposes a long series of toasts: to God, to peace, to the dead, to the guests. The word you answer with is gaumarjos, to victory. Tsinandali is about forty minutes ahead."}, {"id": "tsinandali", "name": "Tsinandali Estate", "lat": 41.89637, "lon": 45.56699, "radius": 300, "text": "Welcome to Tsinandali, the estate of Prince Alexander Chavchavadze. He was born in 1786 in Saint Petersburg, where his father was the Georgian ambassador, and Catherine the Great was his godmother. He became a general in the Russian army and, at the same time, the founder of Georgian Romantic poetry. Here, on his family land, he built an Italian-style house, laid out a park in the English manner, and set up a winery where Georgian wine was, for the first time, made and bottled in the European way. The oldest bottle in his cellar is a Saperavi of 1841. The house was a salon where Georgian and Russian writers met. In 1828 his daughter Nino, aged sixteen, married the Russian playwright and diplomat Alexander Griboyedov. A few months later he was killed by a mob at the Russian embassy in Tehran. She never remarried. In July 1854 the mountain fighters of Imam Shamil raided the estate, burned the house, and carried off the wife of Alexander's son David, her sister and their children. They were held for eight months and exchanged for Shamil's own son and a ransom of forty thousand silver roubles. The debt ruined the family, and the estate passed to the Russian imperial house. The museum visit is guided, and photography is not allowed inside. Do walk the park, and ask to see the old cellar."}, {"id": "telavi", "name": "Telavi · Batonis Tsikhe, the royal fortress", "lat": 41.91731, "lon": 45.47603, "radius": 250, "text": "This is Batonis Tsikhe, which means the Master's Fortress: the residence of the kings of Kakheti. After the Persians destroyed the old capital, Gremi, the court moved here to Telavi. King Archil built the walls and the palace between 1667 and 1675. Look at the palace when you go in: with its pointed arches and open hall it follows the fashion of Safavid Persia, the very empire the kings were struggling against. The great name of this place is Erekle the Second. He was born in this palace in 1720 and he died here in 1798, by tradition in the same room. A soldier-king, known to his people as the Little Kakhetian, he united eastern Georgia in 1762. In 1783, squeezed between Persia and the Ottomans, he signed the Treaty of Georgievsk, which placed his kingdom under Russian protection. The protection did not come: in 1795 the Persians sacked Tbilisi. Three years after his death, in 1801, Russia simply annexed the kingdom. Inside the walls you will find the palace, two churches, the royal bath and a museum with an art gallery. Outside the gate stands Erekle on horseback. And a few steps from here grows a giant plane tree that the people of Telavi say is nine hundred years old."}, {"id": "gremi", "name": "Gremi, citadel of the old capital", "lat": 42.00214, "lon": 45.66015, "radius": 300, "text": "Up on the rock is Gremi, the capital of the kingdom of Kakheti in the sixteenth century. What you see is the citadel. The town itself spread out below, along the stream: a trading town on a branch of the Silk Road, with a market, caravanserais, baths and workshops. King Levan of Kakheti built the Church of the Archangels Michael and Gabriel in 1565, and he is buried inside. It is built of brick, not stone, and its interior was painted in 1577; the frescoes are still remarkably complete. Next to the church stands a three-storey royal tower, which you can climb, with a small museum. Gremi's life as a capital was short. Between 1614 and 1616, Shah Abbas the First of Persia invaded Kakheti. Gremi was razed, and a large part of the population of Kakheti was killed or deported to Persia; descendants of those deportees still speak Georgian today in the Iranian region of Fereydan. The town never recovered, and in the following decades the kings moved their seat to Telavi, which you have just left. The museum also tells the story of Queen Ketevan of Kakheti, who was sent to the Shah as a hostage and was tortured to death in Shiraz in 1624 for refusing to give up her Christian faith. She is a saint of the Georgian Church."}, {"id": "nekresi", "name": "Nekresi Monastery (car park)", "lat": 41.97191, "lon": 45.75893, "radius": 300, "text": "This is the car park of Nekresi. The monastery stands on the wooded spur above you. In season a shuttle minibus runs up the hill; otherwise it is a steep walk of about a kilometre and a half, and outside the season visitors report being allowed to drive up. Ask at the gate. Nekresi is one of the oldest Christian sites in Georgia. According to the chronicles, a town was founded here in the second century BC. The tiny basilica in the middle of the complex has traditionally been dated to the fourth century, soon after Georgia adopted Christianity, although some scholars now place it later. In the sixth century one of the Thirteen Assyrian Fathers, the monks who spread monastic life in Georgia, settled here: Abibos, bishop of Nekresi. He was martyred by the Persians for pouring water on a Zoroastrian sacred fire. The main church, dedicated to the Dormition of the Virgin, dates from the sixth or seventh century. Beside it are a bishop's palace with its own wine cellar, and a sixteenth-century tower. One legend you will hear: when raiders attacked, the monks drove pigs down the slope against them, and the attackers fled. In memory of this, Nekresi keeps the unusual custom of offering piglets at its feast day. From the terrace, the whole Alazani valley lies at your feet."}, {"id": "khareba", "name": "Khareba wine tunnel, Kvareli", "lat": 41.93614, "lon": 45.83341, "radius": 300, "text": "Last stop: the Khareba wine tunnel at Kvareli. The tunnel was cut into the rock of the Caucasus foothills in the Soviet period and opened in 1962. In all there are almost eight kilometres of galleries: two long parallel tunnels joined by thirteen cross-passages. Deep in the rock the temperature stays at around twelve to fourteen degrees all year, which is ideal for ageing wine, so take a jacket. Thousands of bottles rest here. The visit walks you through part of the tunnel and ends with a tasting. Ask to compare the two families of Georgian wine: the European style, fermented in steel tanks, and the traditional style, fermented in qvevri. Three things worth tasting. A qvevri Rkatsiteli, the amber wine. A dry Saperavi, dark and firm. And Kindzmarauli, the naturally semi-sweet red that comes from the vineyards right here around Kvareli. A small shuttle takes you up to the restaurant above the tunnel, with a view over the valley. For lunch, look for mtsvadi, pork grilled over vine cuttings, khachapuri, the cheese bread, and fresh shoti bread from the clay oven. Kvareli is also the birthplace of the writer Ilia Chavchavadze, the father of modern Georgia. One reminder: Georgia's drink-driving limit is very low and strictly enforced. The driver tastes with the nose today, and takes a bottle home."}];
+const OUTRO = {"id": "arrivee", "name": "Back in Tbilisi", "lat": 41.6934, "lon": 44.8015, "radius": 400, "text": "Welcome back to Tbilisi. Today you crossed the kingdom of Kakheti from end to end: a poet's estate, two royal capitals, a monastery of the first Christian centuries and a mountain full of wine. If you are still hungry tonight, order khinkali, the big soup dumplings; hold them by the knot, bite, and drink the broth first. And for the road home, churchkhela: walnuts on a string, dipped in thickened grape juice, the sweet of the Kakhetian harvest. Gaumarjos, and good evening."};
+const FOOD = [];
+const ALL = [...STOPS, OUTRO];
+const $ = id => document.getElementById(id);
+
+/* ---------- état ---------- */
+let played = new Set();
+try { played = new Set(JSON.parse(localStorage.getItem('kakheti-played') || '[]')); } catch(e) {}
+const savePlayed = () => { try { localStorage.setItem('kakheti-played', JSON.stringify([...played])); } catch(e) {} };
+let current = null, queue = [], lastPos = null, watchId = null, wakeLock = null, started = false;
+
+/* ---------- distance ---------- */
+function dist(a, b) {
+  const R = 6371000, r = Math.PI/180;
+  const dLat = (b.lat-a.lat)*r, dLon = (b.lon-a.lon)*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmt = m => m < 1000 ? Math.round(m/10)*10 + ' m' : (m < 20000 ? (m/1000).toFixed(1) : Math.round(m/1000)) + ' km';
+
+/* ---------- carte ---------- */
+let map, userMarker, accCircle, pins = {};
+if (window.L) {
+  map = L.map('map', { zoomControl: false, attributionControl: true, rotate: true, rotateControl: false, touchRotate: true, bearing: 0,
+    zoomSnap: 0, zoomDelta: 0.5, bounceAtZoomLimits: false });   /* pas de saut de zoom quand on relâche les doigts */
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap'
+  }).addTo(map);
+  /* rendu du tracé : large marge + redessin continu pendant zoom / rotation au doigt */
+  window.routeRenderer = L.svg({ padding: 1 });
+  const line = window.routeLine = L.polyline(TRACK, { renderer: routeRenderer, dashArray: '6 8', color: getComputedStyle(document.documentElement).getPropertyValue('--ria').trim() || '#1f6f6b', weight: 5, opacity: .85 }).addTo(map);
+  let rafPending = false;
+  /* pendant que les doigts sont sur l'écran : on recalcule le tracé à chaque image
+     à l'échelle et à l'angle courants, pour qu'il reste collé à la carte */
+  const redrawRoute = () => {
+    if (rafPending) return; rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; try { routeRenderer._reset(); } catch(e) { try { routeRenderer._update(); } catch(_) {} } });
+  };
+  map.on('zoom move rotate viewreset', redrawRoute);
+  map.on('rotate', () => { if (!coneRaf) coneRaf = requestAnimationFrame(drawCone); });
+  map.fitBounds(line.getBounds(), { padding: [20, 20] });
+  STOPS.forEach((s, i) => {
+    const icon = L.divIcon({ className: '', html: `<div class="pin" id="pin-${s.id}">${i+1}</div>`, iconSize: [26,26], iconAnchor: [13,13] });
+    pins[s.id] = L.marker([s.lat, s.lon], { icon }).addTo(map).bindPopup(s.name);
+  });
+  FOOD.forEach(f => {
+    const icon = L.divIcon({ className: '', html: `<div class="pin food${f.kind === 'sight' ? ' sight' : ''}" id="pin-${f.id}">${f.kind === 'sight' ? 'i' : 'T'}</div>`, iconSize: [24,24], iconAnchor: [12,12] });
+    pins[f.id] = L.marker([f.lat, f.lon], { icon }).addTo(map).bindPopup(f.name + ' · ' + f.place);
+  });
+} else {
+  $('map').textContent = 'Map unavailable (connection?). The stops and the audio still work.';
+  $('map').style.cssText += 'display:grid;place-items:center;padding:16px;color:var(--muted);text-align:center';
+}
+
+/* ---------- liste ---------- */
+function renderList() {
+  const ol = $('stops'); ol.innerHTML = '';
+  STOPS.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (played.has(s.id) ? ' done' : '') + (current && current.id === s.id ? ' playing' : '');
+    const d = lastPos ? fmt(dist(lastPos, s)) : '';
+    li.innerHTML = `<span class="num">${i+1}</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta">${played.has(s.id) ? 'Heard' : ''}${played.has(s.id) && d ? ' · ' : ''}${d}</div></div>`;
+    li.querySelector('.stop-name').textContent = s.name;
+    const b = document.createElement('button');
+    const isPlaying = current && current.id === s.id;
+    b.textContent = isPlaying ? 'Stop' : 'Listen';
+    b.onclick = () => isPlaying ? stopSpeech() : play(s, true);
+    li.appendChild(b); ol.appendChild(li);
+    const pin = document.getElementById('pin-' + s.id);
+    if (pin) pin.classList.toggle('done', played.has(s.id));
+  });
+  const fl = $('food'); fl.innerHTML = '';
+  FOOD.forEach(f => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (played.has(f.id) ? ' done' : '') + (current && current.id === f.id ? ' playing' : '');
+    const d = lastPos ? fmt(dist(lastPos, f)) : '';
+    li.innerHTML = `<span class="num food${f.kind === 'sight' ? ' sight' : ''}">${f.kind === 'sight' ? 'i' : 'T'}</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta"></div></div>`;
+    li.querySelector('.stop-name').textContent = f.name;
+    li.querySelector('.stop-meta').textContent = f.place + (d ? ' · ' + d : '');
+    const b = document.createElement('button');
+    const isPlaying = current && current.id === f.id;
+    b.textContent = isPlaying ? 'Stop' : 'Listen';
+    b.onclick = () => isPlaying ? stopSpeech() : play(f, true);
+    li.appendChild(b); fl.appendChild(li);
+  });
+  try { updateAskLinks(); } catch(e) {}
+  const nxt = STOPS.find(s => !played.has(s.id));
+  if (!nxt) $('next').innerHTML = 'All stops heard. Drive back to Tbilisi.';
+  else $('next').innerHTML = `Next stop: <b></b>${lastPos ? ' · <b>' + fmt(dist(lastPos, nxt)) + '</b>' : ''}`, $('next').querySelector('b').textContent = nxt.name;
+}
+
+/* ---------- voix ---------- */
+const synth = window.speechSynthesis;
+let voices = [];
+const NOVELTY = /eloquence|eddy|flo\b|grandma|grandpa|grand-m|grand-p|reed|rocko|sandy|shelley|bahh|bells|boing|bubbles|cellos|wobble|jester|organ|trinoids|whisper|zarvox|albert|bad news|good news|superstar|junior|ralph|kathy|fred/i;
+function quality(v) {
+  const id = (v.voiceURI || '') + ' ' + v.name;
+  if (/premium/i.test(id)) return 'premium';
+  if (/enhanced|amélior/i.test(id)) return 'enhanced';
+  return '';
+}
+function scoreVoice(v) {
+  const id = (v.voiceURI || '') + ' ' + v.name;
+  let s = 0;
+  if (/^en[-_](GB|US)/i.test(v.lang)) s += 20; else if (/^en/i.test(v.lang)) s += 10;
+  const q = quality(v); if (q === 'premium') s += 40; else if (q) s += 30;
+  if (/neural|natural|online|google/i.test(id)) s += 15;
+  if (NOVELTY.test(id)) s -= 60;
+  return s;
+}
+const SYSTEM = '__system__';
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices().filter(v => /^en/i.test(v.lang)).sort((a,b) => scoreVoice(b) - scoreVoice(a));
+  const sel = $('voiceSel'); const prev = sel.value; sel.innerHTML = '';
+  const def = document.createElement('option'); def.value = SYSTEM; def.textContent = 'English voice chosen by the phone'; sel.appendChild(def);
+  voices.forEach(v => { const o = document.createElement('option'); o.value = v.name; const q = quality(v); o.textContent = `${v.name}${q ? ' · ' + q : ''} (${v.lang})`; sel.appendChild(o); });
+  let saved = null; try { saved = localStorage.getItem('kakheti-voice'); } catch(e) {}
+  if (saved && (saved === SYSTEM || voices.some(v => v.name === saved))) sel.value = saved;
+  else if (prev) sel.value = prev;
+  else sel.value = SYSTEM;
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+$('voiceSel').onchange = e => { try { localStorage.setItem('kakheti-voice', e.target.value); } catch(_) {} };
+
+/* Prononciation : noms basques et espagnols réécrits pour la voix française (texte affiché inchangé) */
+const PHONETIC = [["Alexander Chavchavadze", "Alexander Chahvchahvahdzeh"], ["Ilia Chavchavadze", "Eelia Chahvchahvahdzeh"], ["Batonis Tsikhe", "Bahtonees Tseekheh"], ["Tsinandali", "Tsinandahlee"], ["Kindzmarauli", "Kindzmaraoolee"], ["Rkatsiteli", "Rkatsitelly"], ["Saperavi", "Sapperahvee"], ["Bakurtsikhe", "Bakoortseekheh"], ["Sagarejo", "Sagarejo"], ["Gurjaani", "Goorjahnee"], ["Mukuzani", "Mookoozahnee"], ["Akhasheni", "Akhashenny"], ["Napareuli", "Napahreh-oolee"], ["Kakhetian", "Kakhettian"], ["Kakheti", "Kakhetty"], ["Alazani", "Alazahnee"], ["Nekresi", "Nekressy"], ["Kvareli", "Kvarelly"], ["Khareba", "Kharebba"], ["Gremi", "Gremmy"], ["Telavi", "Telahvee"], ["Erekle", "Erekleh"], ["Ketevan", "Kettevahn"], ["Abibos", "Abeeboss"], ["qvevri", "kvevree"], ["rtveli", "rtvelly"], ["tamada", "tamadah"], ["gaumarjos", "gah-oomar-joss"], ["Gaumarjos", "Gah-oomar-joss"], ["mtsvadi", "mtsvahdee"], ["khachapuri", "khachapooree"], ["khinkali", "khinkahlee"], ["churchkhela", "churchkhella"], ["Fereydan", "Feraydahn"], ["Griboyedov", "Griboyedoff"]];
+const phonetic = t => PHONETIC.reduce((acc, [a, b]) => acc.split(a).join(b), t);
+function chunks(text) {
+  const parts = text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];
+  const out = []; let buf = '';
+  for (const p of parts) { if ((buf + p).length > 220 && buf) { out.push(buf.trim()); buf = p; } else buf += p; }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+let speakToken = 0;
+function speak(text, onEnd) {
+  if (!synth) { onEnd && onEnd(); return; }
+  synth.cancel();
+  const token = ++speakToken;
+  const list = chunks(phonetic(text));
+  const choice = $('voiceSel').value;
+  const voice = choice === SYSTEM ? null : (voices.find(v => v.name === choice) || null);
+  let i = 0;
+  const next = () => {
+    if (token !== speakToken) return;
+    if (i >= list.length) { onEnd && onEnd(); return; }
+    const u = new SpeechSynthesisUtterance(list[i++]);
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-GB';
+    u.rate = parseFloat($('rate').value) || 1;
+    u.onend = next; u.onerror = next;
+    synth.speak(u);
+  };
+  next();
+}
+function stopSpeech() {
+  speakToken++; if (synth) synth.cancel();
+  current = null; queue = [];
+  $('stopBtn').hidden = true; $('now').textContent = 'Voice stopped';
+  renderList();
+}
+function play(stop, manual) {
+  if (manual) queue = [];
+  const changed = !lastStop || lastStop.id !== stop.id;
+  current = stop; lastStop = stop; try { localStorage.setItem('kakheti-last', stop.id); } catch(e) {}
+  if (changed) { try { $('qText').value = ''; $('info').hidden = true; } catch(e) {} }
+  played.add(stop.id); savePlayed();
+  $('now').textContent = stop.name; $('stopBtn').hidden = false;
+  if (pins[stop.id] && map) pins[stop.id].openPopup();
+  renderList();
+  speak(stop.text, () => {
+    current = null; $('stopBtn').hidden = true;
+    $('now').textContent = 'On the road…';
+    renderList();
+    const n = queue.shift(); if (n && !played.has(n.id)) play(n);
+  });
+}
+
+/* ---------- géolocalisation ---------- */
+/* ---------- Progression sur le parcours (aucun enregistrement du trajet : simple projection de la position sur le tracé) ---------- */
+let CUM = [0], TOTAL = 0;
+function computeCum() { CUM = [0]; for (let i = 1; i < TRACK.length; i++) CUM.push(CUM[i-1] + dist({ lat: TRACK[i-1][0], lon: TRACK[i-1][1] }, { lat: TRACK[i][0], lon: TRACK[i][1] })); TOTAL = CUM[CUM.length - 1]; }
+computeCum();
+/* ---------- trace piétonne réelle (OSRM piéton, sinon Valhalla) chargée par le téléphone, gardée en mémoire ---------- */
+function decodePoly(str, prec) {
+  const f = Math.pow(10, prec); let idx = 0, lat = 0, lon = 0; const pts = [];
+  while (idx < str.length) {
+    let r = 0, s = 0, b; do { b = str.charCodeAt(idx++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); lat += (r & 1) ? ~(r >> 1) : (r >> 1);
+    r = 0; s = 0; do { b = str.charCodeAt(idx++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); lon += (r & 1) ? ~(r >> 1) : (r >> 1);
+    pts.push([Math.round(lat / f * 1e5) / 1e5, Math.round(lon / f * 1e5) / 1e5]);
+  }
+  return pts;
+}
+async function routeOSRM() {
+  const c = WAYPOINTS.map(p => p[1] + ',' + p[0]).join(';');
+  const r = await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/' + c + '?overview=full&geometries=polyline');
+  const d = await r.json(); if (!d.routes || !d.routes[0]) throw new Error('osrm');
+  return decodePoly(d.routes[0].geometry, 5);
+}
+async function routeValhalla() {
+  const q = { locations: WAYPOINTS.map(p => ({ lat: p[0], lon: p[1] })), costing: 'auto' };
+  const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(q)));
+  const d = await r.json(); if (!d.trip) throw new Error('valhalla');
+  return d.trip.legs.flatMap((l, i) => { const p = decodePoly(l.shape, 6); return i ? p.slice(1) : p; });
+}
+function applyTrack(t) {
+  if (!t || t.length < 10) return false;
+  TRACK = t; computeCum();
+  if (window.routeLine) { routeLine.setLatLngs(TRACK); routeLine.setStyle({ dashArray: null }); }
+  return true;
+}
+(async () => {
+  try { const s = JSON.parse(localStorage.getItem('kakheti-track') || 'null'); if (applyTrack(s)) return; } catch(e) {}
+  for (const f of [routeOSRM, routeValhalla]) {
+    try { const t = await f(); if (applyTrack(t)) { try { localStorage.setItem('kakheti-track', JSON.stringify(t)); } catch(e) {} return; } } catch(e) {}
+  }
+})();
+/* ---------- export GPX (étapes + trace) ---------- */
+function downloadGpx() {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="enjoy.lu" xmlns="http://www.topografix.com/GPX/1/1">\n';
+  [...STOPS, OUTRO].forEach((s, i) => { g += `<wpt lat="${s.lat}" lon="${s.lon}"><name>${esc(s === OUTRO ? 'Tbilisi' : (i+1) + '. ' + s.name)}</name></wpt>\n`; });
+  g += '<trk><name>Kakheti by car</name><trkseg>\n' + TRACK.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('\n') + '\n</trkseg></trk>\n</gpx>\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = 'kakheti-by-car.gpx';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+let progM = null, t0 = null, p0 = null;   // t0 / p0 : heure et position sur le parcours au démarrage (on peut démarrer à mi-parcours)
+try { const v = Number(localStorage.getItem('kakheti-t0')); if (v) t0 = v; const w = localStorage.getItem('kakheti-p0'); if (w !== null && w !== '') p0 = Number(w); } catch(e) {}
+function projectOnTrack(pos) {
+  const kx = 111320 * Math.cos(pos.lat * Math.PI / 180), ky = 110540;
+  let best = null;
+  for (let i = 0; i < TRACK.length - 1; i++) {
+    if (progM !== null && CUM[i+1] < progM - 500) continue;          // on ne revient pas en arrière (aller-retour de Debod)
+    const ax = (TRACK[i][1] - pos.lon) * kx, ay = (TRACK[i][0] - pos.lat) * ky;
+    const bx = (TRACK[i+1][1] - pos.lon) * kx, by = (TRACK[i+1][0] - pos.lat) * ky;
+    const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+    const t = L2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L2)) : 0;
+    const d = Math.hypot(ax + t*dx, ay + t*dy);
+    if (!best || d < best.d - 0.5) best = { d, m: CUM[i] + t * (CUM[i+1] - CUM[i]) };
+  }
+  return best;
+}
+const fmtMin = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m/60) + ' h ' + String(m % 60).padStart(2, '0'); };
+function updateProgress(pos, accuracy) {
+  if (!started || accuracy > 60) return;
+  const b = projectOnTrack(pos);
+  if (!b || b.d > 600) { $('prog').hidden = false; $('prog').textContent = 'Off the route (' + fmt(b ? b.d : 999) + ' from the track)'; return; }
+  progM = b.m;
+  if (p0 === null) { p0 = progM; t0 = Date.now(); try { localStorage.setItem('kakheti-p0', String(Math.round(p0))); localStorage.setItem('kakheti-t0', String(t0)); } catch(e) {} }
+  const rest = Math.max(0, TOTAL - progM), done = progM - p0;   // vitesse = chemin fait depuis le démarrage, pas depuis le début du parcours
+  const eta = rest / (60 / 3.6);   // driving time left at an average 60 km/h (visits not counted)
+  $('prog').hidden = false;
+  $('prog').innerHTML = 'From the start: <b>' + fmt(progM) + '</b> · Left: <b>' + fmt(rest) + '</b> · ≈ <b>' + fmtMin(eta) + '</b> of driving';
+}
+
+function onPos(p) {
+  const { latitude: lat, longitude: lon, accuracy } = p.coords;
+  lastPos = { lat, lon };
+  try { updateProgress(lastPos, accuracy); } catch(e) {}
+  try { updateCourse(p); } catch(e) {}
+  $('gpsDot').className = 'dot ' + (accuracy <= 30 ? 'on' : 'warn');
+  $('gpsText').textContent = `GPS on · accuracy ${Math.round(accuracy)} m`;
+  if (map) {
+    if (!userMarker) {
+      userMarker = L.marker([lat, lon], { interactive: false, icon: L.divIcon({ className: '', html: '<div class="user-loc" id="userLoc"><svg class="user-cone" viewBox="0 0 96 96" aria-hidden="true"><defs><radialGradient id="ucg" cx="48" cy="48" r="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2a7de1" stop-opacity=".75"/><stop offset=".35" stop-color="#2a7de1" stop-opacity=".45"/><stop offset="1" stop-color="#2a7de1" stop-opacity="0"/></radialGradient></defs><path d="M48 48 L25.5 9 A45 45 0 0 1 70.5 9 Z" fill="url(#ucg)"/></svg><div class="user-dot"></div></div>', iconSize: [96,96], iconAnchor: [48,48] }), zIndexOffset: 1000 }).addTo(map);
+      drawCone();
+      accCircle = L.circle([lat, lon], { renderer: window.routeRenderer, radius: accuracy, color: '#2a7de1', weight: 1, fillOpacity: .08 }).addTo(map);
+    } else { userMarker.setLatLng([lat, lon]); accCircle.setLatLng([lat, lon]).setRadius(accuracy); }
+  }
+  if (accuracy <= 60) {
+    const visited = STOPS.filter(s => played.has(s.id)).length;
+    const foodOn = false;
+    const pool = [...ALL, ...FOOD].filter(s => !played.has(s.id) && (s !== OUTRO || visited >= 5) && (!FOOD.includes(s) || foodOn));
+    const hits = pool.map(s => ({ s, d: dist(lastPos, s) })).filter(x => x.d <= x.s.radius).sort((a,b) => a.d - b.d);
+    if (hits.length) {
+      const s = hits[0].s;
+      if (!current) play(s);
+      else if (current.id !== s.id && !queue.includes(s)) queue.push(s);
+    }
+  }
+  renderList();
+  try { if (aroundOpen) refreshAround(false); } catch(e) {}
+}
+function onErr(e) {
+  $('gpsDot').className = 'dot warn';
+  $('gpsText').textContent = e.code === 1
+    ? 'Location refused · allow it in the browser settings, or use the Listen buttons'
+    : 'Weak GPS signal · use the Listen buttons if needed';
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => { if (started && document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- Cône de direction (boussole), activé avec la localisation ---------- */
+let userHeading = null, coneRaf = 0, headingOn = false;
+function screenAngle() { return (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0); }
+function drawCone() {
+  coneRaf = 0;
+  const el = document.getElementById('userLoc'); if (!el || userHeading === null) return;
+  el.classList.add('has-heading');
+  const b = (map && map.getBearing) ? map.getBearing() : 0;
+  const a = orient ? 0 : (userHeading + b + 360) % 360;   // carte orientée : la carte tourne avec l'iPhone, le cône pointe toujours vers le haut
+  el.querySelector('.user-cone').style.transform = 'rotate(' + Math.round(a) + 'deg)';
+}
+function onHeading(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  userHeading = (h + screenAngle() + 360) % 360;
+  if (orient) applyHeading();
+  if (!coneRaf) coneRaf = requestAnimationFrame(drawCone);
+}
+function startHeading() {
+  if (headingOn) return; headingOn = true;
+  const go = () => { window.addEventListener('deviceorientationabsolute', onHeading); window.addEventListener('deviceorientation', onHeading); };
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(() => go()).catch(() => go());   // si refusé, aucun événement n'arrivera : sans danger
+    } else go();
+  } catch (e) { headingOn = false; }
+}
+
+$('startBtn').onclick = () => {
+  startHeading();   // demandé dans le geste du doigt (obligatoire sur iPhone)
+  if (started) { $('startBtn').textContent = 'Tour in progress'; return; }
+  started = true;
+  $('startBtn').textContent = 'Tour in progress';
+  keepAwake();
+  if ('geolocation' in navigator) {
+    $('gpsText').textContent = 'Looking for the GPS signal…';
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+  } else onErr({ code: 2 });
+  current = { id: 'intro', name: 'Introduction' };
+  $('now').textContent = 'Introduction'; $('stopBtn').hidden = false;
+  speak(INTRO, () => {
+    current = null; $('stopBtn').hidden = true; $('now').textContent = 'On the road…'; renderList();
+    const n = queue.shift(); if (n && !played.has(n.id)) play(n);
+  });
+};
+$('stopBtn').onclick = stopSpeech;
+$('gpxBtn').onclick = downloadGpx;
+$('testBtn').onclick = () => speak('Hello, I will be your guide today in Kakheti, the wine country of Georgia.');
+$('resetBtn').onclick = () => { $('confirmBox').hidden = false; $('resetBtn').hidden = true; $('confirmNo').focus(); };
+$('confirmNo').onclick = () => { $('confirmBox').hidden = true; $('resetBtn').hidden = false; };
+$('confirmYes').onclick = () => {
+  $('confirmBox').hidden = true; $('resetBtn').hidden = false;
+  stopSpeech(); played.clear(); savePlayed();
+  t0 = null; p0 = null; progM = null; $('prog').hidden = true; try { localStorage.removeItem('kakheti-t0'); localStorage.removeItem('kakheti-p0'); } catch(e) {}
+  try { lastStop = null; localStorage.removeItem('kakheti-last'); $('qText').value = ''; $('info').hidden = true; } catch(e) {}
+  if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+  watchId = null; started = false;
+  $('startBtn').textContent = 'Start the tour';
+  $('now').textContent = 'Tour reset';
+  renderList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+
+/* ---------- contexte : lieu en cours, dernier écouté ou le plus proche ---------- */
+let lastStop = null;
+const GENERAL = { id: 'general', name: 'Kakheti and my day trip', text: INTRO };
+try { const lid = localStorage.getItem('kakheti-last'); if (lid) lastStop = [...STOPS, ...FOOD, OUTRO].find(s => s.id === lid) || null; } catch(e) {}
+function contextStop() {
+  if (current && current.lat) return current;
+  if (lastStop) return lastStop;
+  return GENERAL;   // rien d'écouté depuis le début (ou après remise à zéro) : Nimègue en général
+}
+
+/* ---------- En savoir plus : Wikipédia ---------- */
+const WIKI = {"general": "Kakheti", "sagarejo": "Georgian wine", "bakurtsikhe": "Alazani", "tsinandali": "Tsinandali", "telavi": "Batonis Tsikhe", "gremi": "Gremi", "nekresi": "Nekresi", "khareba": "Kvareli", "arrivee": "Tbilisi"};
+const WAPI = 'https://en.wikipedia.org/w/api.php?format=json&origin=*&';
+async function wikiExtract(title) {
+  const r = await fetch(WAPI + 'action=query&prop=extracts&explaintext=1&exintro=1&redirects=1&titles=' + encodeURIComponent(title));
+  const j = await r.json(); const p = Object.values((j.query || {}).pages || {})[0];
+  if (!p || p.missing !== undefined || !p.extract || p.extract.length < 80) return null;
+  return { title: p.title, text: p.extract };
+}
+async function wikiSearch(q) {
+  const r = await fetch(WAPI + 'action=query&list=search&srlimit=1&srsearch=' + encodeURIComponent(q));
+  const j = await r.json(); const hit = ((j.query || {}).search || [])[0];
+  return hit ? hit.title : null;
+}
+function cleanForSpeech(t) {
+  return t.replace(/\([^()]*\)/g, '').replace(/\[[^\]]*\]/g, '').replace(/\s+([,.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+}
+async function learnMore() {
+  const s = contextStop();
+  const info = $('info'); info.hidden = false; info.textContent = 'Searching Wikipedia: ' + s.name + '…';
+  try {
+    let res = WIKI[s.id] ? await wikiExtract(WIKI[s.id]) : (String(s.id).startsWith('geo-') ? await wikiExtract(s.name) : null);
+    if (!res) { const t = await wikiSearch(s.name + ' Kakheti Georgia'); if (t) res = await wikiExtract(t); }
+    if (!res) { info.textContent = 'No Wikipedia article found for ' + s.name + '.'; return; }
+    let text = cleanForSpeech(res.text);
+    if (text.length > 2000) text = text.slice(0, 2000).replace(/[^.]*$/, '');
+    info.innerHTML = ''; const b = document.createElement('b'); b.textContent = res.title; info.appendChild(b);
+    info.appendChild(document.createTextNode(' · Wikipedia — '));
+    const a = document.createElement('a'); a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(res.title.replace(/ /g, '_'));
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'open the article'; info.appendChild(a);
+    current = { id: 'wiki-' + s.id, name: res.title + ' (Wikipedia)' };
+    $('now').textContent = current.name; $('stopBtn').hidden = false;
+    speak('According to Wikipedia. ' + text, () => { current = null; $('stopBtn').hidden = true; $('now').textContent = 'On the road…'; renderList(); });
+  } catch (e) {
+    info.textContent = 'Wikipedia is not answering (connection?). Try again in a moment.';
+  }
+}
+$('moreBtn').onclick = learnMore;
+
+/* ---------- Poser une question : ouvre votre IA avec le contexte ---------- */
+function buildPrompt() {
+  const s = contextStop(); const q = $('qText').value.trim() || 'Tell me something interesting about this place.';
+  const ctx = (s.text || '').slice(0, 300);
+  const lieu = s === GENERAL ? 'I am on a day trip by car from Tbilisi through Kakheti (Georgia, the country): Tsinandali estate, Telavi fortress, Gremi, Nekresi monastery, Khareba wine tunnel in Kvareli.' : `I am visiting Kakheti (Georgia, the country) by car and I am at: ${s.name}.`;
+  return `${lieu} Context already heard in my audioguide: “${ctx}…” My question: ${q} Answer in English, precisely and concisely (a few sentences), favouring verifiable historical facts.`;
+}
+function updateAskLinks() {
+  const p = encodeURIComponent(buildPrompt());
+  $('askClaude').href = 'https://claude.ai/new?q=' + p;
+  $('askGpt').href = 'https://chatgpt.com/?q=' + p;
+  $('askGoogle').href = 'https://www.google.com/search?udm=50&q=' + p;
+  $('askCtx').textContent = 'Question about: ' + contextStop().name + (lastStop && contextStop() === lastStop ? ' (last place heard)' : '');
+}
+function setAsk(open) {
+  $('askBox').hidden = !open;
+  $('askBtn').textContent = open ? 'Close question' : 'Ask a question';
+  if (open) { updateAskLinks(); $('askBox').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+$('askBtn').onclick = () => setAsk($('askBox').hidden);
+$('askClose').onclick = () => setAsk(false);
+$('qText').addEventListener('input', updateAskLinks);
+['askClaude','askGpt','askGoogle'].forEach(id => $(id).addEventListener('click', () => {
+  updateAskLinks();
+  setTimeout(() => { $('qText').value = ''; updateAskLinks(); }, 400);   // champ vidé après l'envoi
+}));
+$('qClear').onclick = () => { $('qText').value = ''; updateAskLinks(); $('qText').focus(); };
+
+/* ---------- Orienter la carte dans le sens de la marche ---------- */
+let orient = false, compass = null, lastBearingAt = 0, course = null, prevFix = null;
+function bearingTo(a, b) {
+  const r = Math.PI/180, y = Math.sin((b.lon-a.lon)*r)*Math.cos(b.lat*r);
+  const x = Math.cos(a.lat*r)*Math.sin(b.lat*r) - Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lon-a.lon)*r);
+  return (Math.atan2(y, x)/r + 360) % 360;
+}
+function applyHeading() {
+  if (!orient || !map || !map.setBearing) return;
+  const h = userHeading !== null ? userHeading : (compass !== null ? compass : course);   // boussole de l'iPhone (comme le cône), sinon sens de la marche
+  if (h === null) return;
+  const now = Date.now(); if (now - lastBearingAt < 250) return; lastBearingAt = now;
+  map.setBearing((360 - h) % 360);
+  if (lastPos) map.panTo([lastPos.lat, lastPos.lon], { animate: false });
+}
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  compass = h; applyHeading();
+}
+function updateCourse(p) {
+  const { latitude: lat, longitude: lon, heading, speed } = p.coords;
+  if (typeof heading === 'number' && !isNaN(heading) && speed > 0.6) course = heading;
+  else if (prevFix && dist(prevFix, { lat, lon }) > 8) { course = bearingTo(prevFix, { lat, lon }); }
+  else if (speed !== null && speed < 0.3) course = null;
+  if (!prevFix || dist(prevFix, { lat, lon }) > 8) prevFix = { lat, lon };
+  applyHeading();
+}
+async function toggleOrient() {
+  if (!map || !map.setBearing) { $('orientBtn').textContent = 'Rotation unavailable'; return; }
+  orient = !orient;
+  $('orientBtn').setAttribute('aria-pressed', String(orient));
+  $('orientBtn').textContent = orient ? 'Map oriented' : 'Orient map';
+  if (orient) {
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') compass = null;
+      }
+    } catch (e) {}
+    try { map.touchRotate.disable(); } catch(e) {}
+    window.addEventListener('deviceorientation', onOrientation);
+    window.addEventListener('deviceorientationabsolute', onOrientation);
+    if (lastPos) map.setView([lastPos.lat, lastPos.lon], Math.max(map.getZoom(), 14));
+    applyHeading();
+  } else {
+    window.removeEventListener('deviceorientation', onOrientation);
+    window.removeEventListener('deviceorientationabsolute', onOrientation);
+    map.setBearing(0);
+    try { map.touchRotate.enable(); } catch(e) {}
+  }
+}
+$('orientBtn').onclick = async () => { await toggleOrient(); startHeading(); drawCone(); };
+$('northBtn').onclick = () => { if (orient) toggleOrient(); else if (map && map.setBearing) map.setBearing(0); };
+
+/* ---------- Autour de moi / Je vise (lieux Wikipédia géolocalisés) ---------- */
+const AROUND_R = 5000, VISE_R = 5000, VISE_HALF = 25, VISE_NEAR = 100;
+let aroundOpen = false, vise = false, viseHeading = null, aroundItems = [], aroundFetchedAt = 0, aroundFetchPos = null, aroundRenderAt = 0;
+let aroundLayer = null, coneLayer = null, viseTimer = null;
+function relAngle(b, h) { return ((b - h + 540) % 360) - 180; }
+function cardinal(b) { return ['to the north','to the north-east','to the east','to the south-east','to the south','to the south-west','to the west','to the north-west'][Math.round(b / 45) % 8]; }
+function destPoint(p, brg, d) {
+  const R = 6371000, r = Math.PI/180, la = p.lat*r, lo = p.lon*r, t = brg*r, dr = d/R;
+  const la2 = Math.asin(Math.sin(la)*Math.cos(dr) + Math.cos(la)*Math.sin(dr)*Math.cos(t));
+  const lo2 = lo + Math.atan2(Math.sin(t)*Math.sin(dr)*Math.cos(la), Math.cos(dr) - Math.sin(la)*Math.sin(la2));
+  return [la2/r, lo2/r];
+}
+function aroundPosition() {
+  return new Promise((res, rej) => {
+    if (lastPos) return res(lastPos);
+    if (!navigator.geolocation) return rej({ code: 2 });
+    navigator.geolocation.getCurrentPosition(p => { lastPos = { lat: p.coords.latitude, lon: p.coords.longitude }; res(lastPos); },
+      rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+  });
+}
+async function fetchAround(pos) {
+  const ctl = ('AbortController' in window) ? new AbortController() : null;
+  const tm = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
+  let r;
+  try { r = await fetch(WAPI + 'action=query&list=geosearch&gsradius=10000&gslimit=50&gscoord=' + pos.lat.toFixed(5) + '%7C' + pos.lon.toFixed(5), ctl ? { signal: ctl.signal } : {}); }
+  finally { if (tm) clearTimeout(tm); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  aroundItems = ((j.query || {}).geosearch || []).map(g => ({ id: 'geo-' + g.pageid, title: g.title, lat: g.lat, lon: g.lon }));
+  aroundFetchedAt = Date.now(); aroundFetchPos = { lat: pos.lat, lon: pos.lon };
+}
+async function refreshAround(force) {
+  if (!aroundOpen) return;
+  const st = $('aroundStatus');
+  try {
+    const pos = await aroundPosition();
+    if (force || !aroundFetchPos || dist(aroundFetchPos, pos) > 1500 || Date.now() - aroundFetchedAt > 180000) {
+      st.textContent = 'Looking for places around you…';
+      await fetchAround(pos);
+    }
+    renderAround();
+  } catch (e) {
+    st.textContent = e && e.code === 1
+      ? 'Location refused: allow it in the browser settings to use “Around me”.'
+      : (e && e.code === 3 ? 'No GPS position yet (timed out). Press Refresh.' : 'Could not load the places (connection or Wikipedia). Press Refresh.');
+  }
+}
+function setContextFromAround(it, text) {
+  const changed = !lastStop || lastStop.id !== it.id;
+  lastStop = { id: it.id, name: it.title, text: text || (lastStop && lastStop.id === it.id ? lastStop.text : ''), lat: it.lat, lon: it.lon };
+  if (changed) { $('qText').value = ''; }
+  updateAskLinks();
+}
+async function listenAround(it) {
+  const info = $('info'); info.hidden = false; info.textContent = 'Searching Wikipedia: ' + it.title + '…';
+  try {
+    const res = await wikiExtract(it.title);
+    if (!res) { info.textContent = 'No Wikipedia summary available for ' + it.title + '.'; setContextFromAround(it, ''); return; }
+    let text = cleanForSpeech(res.text);
+    if (text.length > 1800) text = text.slice(0, 1800).replace(/[^.]*$/, '');
+    setContextFromAround(it, text);
+    info.innerHTML = ''; const b = document.createElement('b'); b.textContent = res.title; info.appendChild(b);
+    info.appendChild(document.createTextNode(' · Wikipedia — '));
+    const a = document.createElement('a'); a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(res.title.replace(/ /g, '_'));
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'open the article'; info.appendChild(a);
+    current = { id: it.id, name: res.title, text, lat: it.lat, lon: it.lon };
+    $('now').textContent = res.title + ' (around me)'; $('stopBtn').hidden = false;
+    speak(res.title + '. ' + text, () => { current = null; $('stopBtn').hidden = true; $('now').textContent = 'On the road…'; renderList(); });
+  } catch (e) {
+    info.textContent = 'Wikipedia is not answering (connection?). Try again in a moment.';
+  }
+}
+function drawAroundOnMap(list) {
+  if (!map) return;
+  if (!aroundLayer) aroundLayer = L.layerGroup().addTo(map);
+  aroundLayer.clearLayers();
+  list.forEach((x, i) => {
+    L.circleMarker([x.it.lat, x.it.lon], { renderer: window.routeRenderer, radius: (vise && i === 0) ? 9 : 6, color: '#fff', weight: 2,
+      fillColor: '#d9822b', fillOpacity: 1 }).bindPopup(x.it.title).addTo(aroundLayer);
+  });
+  if (coneLayer) { map.removeLayer(coneLayer); coneLayer = null; }
+  if (vise && viseHeading !== null && lastPos) {
+    const pts = [[lastPos.lat, lastPos.lon]];
+    for (let a = -VISE_HALF; a <= VISE_HALF; a += 5) pts.push(destPoint(lastPos, viseHeading + a, VISE_R));
+    coneLayer = L.polygon(pts, { renderer: window.routeRenderer, color: '#d9822b', weight: 1, fillOpacity: .12, interactive: false }).addTo(map);
+  }
+}
+function renderAround() {
+  if (!aroundOpen) return;
+  aroundRenderAt = Date.now();
+  const st = $('aroundStatus'), ol = $('aroundList');
+  if (!lastPos) { st.textContent = 'Waiting for your position…'; return; }
+  const h = vise ? viseHeading : null;
+  let list = aroundItems.map(it => ({ it, d: dist(lastPos, it), b: bearingTo(lastPos, it) }));
+  if (h !== null) {
+    list = list.filter(x => x.d <= VISE_NEAR || (x.d <= VISE_R && Math.abs(relAngle(x.b, h)) <= VISE_HALF))
+               .map(x => ({ ...x, off: x.d <= VISE_NEAR ? 0 : Math.abs(relAngle(x.b, h)) }))
+               .sort((a, b) => (a.off - b.off) || (a.d - b.d));
+  } else {
+    list = list.filter(x => x.d <= AROUND_R).sort((a, b) => a.d - b.d);
+  }
+  list = list.slice(0, 12);
+  if (vise && h === null) st.textContent = 'Waiting for the compass: move the phone a little. Meanwhile, here is everything around you.';
+  else if (!list.length) st.textContent = h !== null ? 'Nothing listed in that direction within ' + fmt(VISE_R) + '. Turn a little.' : 'No place listed on Wikipedia within ' + fmt(AROUND_R) + '.';
+  else st.textContent = h !== null ? 'In the direction you point at (up to ' + fmt(VISE_R) + '): best aligned first.' : list.length + (list.length > 1 ? ' places' : ' place') + ' within ' + fmt(AROUND_R) + ', nearest first.';
+  ol.innerHTML = '';
+  list.forEach((x, i) => {
+    const li = document.createElement('li');
+    li.className = 'stop-item' + (h !== null && i === 0 ? ' playing' : '');
+    const rot = h !== null ? relAngle(x.b, h) : x.b;
+    li.innerHTML = '<span class="arrow" aria-hidden="true">↑</span><div style="min-width:0"><div class="stop-name"></div><div class="stop-meta"></div></div><div class="around-btns"></div>';
+    li.querySelector('.arrow').style.transform = 'rotate(' + Math.round(rot) + 'deg)';
+    li.querySelector('.stop-name').textContent = x.it.title;
+    li.querySelector('.stop-meta').textContent = fmt(x.d) + (h !== null ? (x.d <= VISE_NEAR ? ' · very close' : ' · ' + (Math.abs(relAngle(x.b, h)) < 8 ? 'straight ahead' : relAngle(x.b, h) < 0 ? 'a little to the left' : 'a little to the right')) : ' · ' + cardinal(x.b));
+    const bt = li.querySelector('.around-btns');
+    const b1 = document.createElement('button'); b1.textContent = 'Listen'; b1.onclick = () => listenAround(x.it); bt.appendChild(b1);
+    const a = document.createElement('a'); a.className = 'gbtn'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Google AI';
+    a.href = 'https://www.google.com/search?udm=50&q=' + encodeURIComponent('I am visiting Kakheti (Georgia, the country) by car and I am about ' + Math.round(x.d) + ' metres from: ' + x.it.title + '. What is it and what is interesting to know (history, architecture, anecdotes)? Answer in English, precisely and concisely, favouring verifiable facts.');
+    a.addEventListener('click', () => setContextFromAround(x.it, null));
+    bt.appendChild(a);
+    ol.appendChild(li);
+  });
+  drawAroundOnMap(list);
+}
+function onViseOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = (360 - e.alpha) % 360;
+  if (h === null) return;
+  const so = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : 0;
+  const first = viseHeading === null;
+  viseHeading = (h + so) % 360;
+  if (first || Date.now() - aroundRenderAt > 300) renderAround();
+  else if (!viseTimer) viseTimer = setTimeout(() => { viseTimer = null; renderAround(); }, 320);   // dernière position toujours affichée
+}
+async function toggleVise() {
+  vise = !vise;
+  $('viseBtn').setAttribute('aria-pressed', String(vise));
+  $('viseBtn').textContent = vise ? 'Point at it: on' : 'Point at it';
+  if (vise) {
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') { $('aroundStatus').textContent = 'Compass access refused: “Point at it” mode cannot work.'; }
+      }
+    } catch (e) {}
+    window.addEventListener('deviceorientation', onViseOrient);
+    window.addEventListener('deviceorientationabsolute', onViseOrient);
+  } else {
+    window.removeEventListener('deviceorientation', onViseOrient);
+    window.removeEventListener('deviceorientationabsolute', onViseOrient);
+    viseHeading = null;
+  }
+  renderAround();
+}
+function setAround(open) {
+  aroundOpen = open;
+  $('aroundBox').hidden = !open;
+  $('aroundBtn').textContent = open ? 'Close Around me' : 'Around me';
+  if (open) { $('askBox').hidden = true; $('aroundStatus').textContent = 'Looking for your position…'; refreshAround(true); setTimeout(() => $('aroundBox').scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); }
+  else {
+    if (vise) toggleVise();
+    if (aroundLayer) aroundLayer.clearLayers();
+    if (coneLayer && map) { map.removeLayer(coneLayer); coneLayer = null; }
+  }
+}
+$('aroundBtn').onclick = () => setAround($('aroundBox').hidden);
+$('aroundClose').onclick = () => setAround(false);
+$('aroundRefresh').onclick = () => refreshAround(true);
+$('viseBtn').onclick = toggleVise;
+
+renderList();
+</script>
+</body>
+</html>
