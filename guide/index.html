@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0F766E">
+<title>Espace guide · audioguides</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--fond);color:var(--encre);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+.vue{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+.vue[hidden]{display:none}
+.pad{padding:16px 20px 24px;display:flex;flex-direction:column;gap:14px;flex:1}
+.barre{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--blanc);border-bottom:1px solid var(--ligne);position:sticky;top:0;z-index:1000}
+.barre h1{margin:0;flex:1;min-width:0;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1.grand{margin:0;font-size:26px;line-height:1.15}
+h2{margin:0;font-size:16px;font-weight:600}
+p{margin:0}
+.gris{color:var(--gris);font-size:14px}
+.petit{font-size:13px;color:var(--gris)}
+button,.btn{font:inherit;min-height:46px;border-radius:10px;border:1px solid var(--bord);background:var(--blanc);color:var(--encre);font-size:15px;font-weight:600;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;cursor:pointer}
+button.plein,.btn.plein{background:var(--vert);border-color:var(--vert);color:#fff}
+button.sombre{background:var(--encre);border-color:var(--encre);color:#fff}
+button.danger{color:var(--rouge)}
+button.lien{border:0;background:none;color:var(--vertf);padding:0 4px}
+button.carre{width:46px;padding:0;flex:none}
+button[disabled]{opacity:.55;cursor:default}
+button[aria-pressed="true"]{border:2px solid var(--vert);background:var(--vertc)}
+.retour{width:44px;height:44px;min-height:44px;border:0;background:none;padding:0;font-size:24px;flex:none}
+.rang{display:flex;gap:10px;align-items:center}
+.rang>.etire{flex:1;min-width:0}
+.carte{background:var(--blanc);border:1px solid var(--ligne);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:6px}
+input[type=text],input[type=email],input[type=search],select,textarea{font:inherit;font-size:16px;color:var(--encre);background:var(--blanc);border:1px solid var(--bord);border-radius:10px;padding:0 14px;min-height:48px;width:100%}
+textarea{padding:12px 14px;line-height:1.45;resize:vertical}
+input.code{font-size:24px;font-weight:600;letter-spacing:8px;text-align:center;height:56px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--vert)}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
+.pastille{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.pastille.ok{background:var(--vertc);color:var(--vertf)}
+.pastille.att{background:#FFF3DC;color:#7A4300}
+.msg{min-height:20px;font-size:14px;font-weight:600;color:var(--rouge)}
+.msg.bon{color:var(--vertf)}
+#carte{height:42vh;min-height:260px;background:#E8EDF1;z-index:0}
+.epingle{width:28px;height:28px;border-radius:999px;background:var(--encre);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.arret{display:flex;align-items:center;gap:10px;background:var(--blanc);border:1px solid var(--ligne);border-radius:12px;padding:8px 8px 8px 12px}
+.arret .num{width:28px;height:28px;border-radius:999px;background:var(--encre);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.arret .txt{flex:1;min-width:0;border:0;background:none;text-align:left;padding:4px 0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:44px;justify-content:center}
+.arret .txt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.arret .txt span{font-size:13px;color:var(--gris);font-weight:400}
+.arret .fl{width:40px;min-height:40px;padding:0;border:0;background:none;font-size:18px;color:var(--gris)}
+.qr{align-self:center;background:#fff;padding:10px;border-radius:10px;line-height:0}
+.qr svg{display:block;width:100%;height:auto}
+.codel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--fond);border-radius:10px}
+.codel b{font-size:17px;letter-spacing:2px}
+.bas{margin-top:auto}
+@media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
+</style>
+</head>
+<body>
+
+<!-- 1. Connexion -->
+<section class="vue" id="vConnexion" hidden>
+  <div class="pad" style="background:#fff;padding-top:48px">
+    <h1 class="grand">Créez vos audioguides GPS</h1>
+    <p class="gris" style="font-size:16px">Vos clients les ouvrent par un lien ou un QR code, sans rien installer.</p>
+    <form class="carte" id="fEmail">
+      <label for="email">Votre adresse e-mail<input type="email" id="email" autocomplete="email" inputmode="email" placeholder="guide@exemple.com" required></label>
+      <button class="plein" type="submit" id="bEmail">Recevoir mon code</button>
+      <p class="petit">Pas de mot de passe : un code à 6 chiffres vous est envoyé à chaque connexion.</p>
+      <div class="msg" id="mEmail" role="alert"></div>
+    </form>
+    <form class="carte" id="fCode" hidden>
+      <label for="code">Code reçu par e-mail<input class="code" type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •"></label>
+      <button class="sombre" type="submit" id="bCode">Entrer</button>
+      <div class="msg" id="mCode" role="alert"></div>
+    </form>
+    <p class="petit bas" style="text-align:center">Premier tour gratuit. Aucune carte bancaire demandée.</p>
+  </div>
+</section>
+
+<!-- 2. Mes tours -->
+<section class="vue" id="vTours" hidden>
+  <div class="pad">
+    <div class="rang"><h1 class="grand etire">Mes tours</h1><button class="lien" id="bDeco">Se déconnecter</button></div>
+    <div class="rang">
+      <button class="etire" id="bDicter" disabled title="Arrive dans une prochaine étape">Dicter · bientôt</button>
+      <button class="plein etire" id="bNouveau">Créer un tour</button>
+    </div>
+    <div id="lTours" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="carte">
+      <label for="nomGuide">Votre nom, tel que vos clients le verront<input type="text" id="nomGuide" maxlength="80" placeholder="Prénom Nom"></label>
+      <div class="msg bon" id="mNom"></div>
+    </div>
+    <div class="carte bas">
+      <h2>Offre gratuite</h2>
+      <p class="gris">1 tour publié, 5 places offertes par mois (codes clients et de groupe).</p>
+      <p style="font-size:14px" id="quotaTours"></p>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Éditeur -->
+<section class="vue" id="vEditeur" hidden>
+  <div class="barre">
+    <button class="retour" id="bRetourTours" aria-label="Retour à mes tours">‹</button>
+    <h1 id="eTitre"></h1>
+    <span class="pastille att" id="eEtat">Brouillon</span>
+    <button class="plein" id="bPartager">Partager</button>
+  </div>
+  <div id="carte" role="application" aria-label="Carte du tour : touchez pour poser un arrêt"></div>
+  <div style="padding:10px 20px;background:#fff;border-bottom:1px solid var(--ligne)">
+    <form class="rang" id="fVille"><input type="search" id="ville" class="etire" placeholder="Aller à une ville ou une adresse" aria-label="Aller à une ville ou une adresse"><button type="submit">Aller</button></form>
+    <p class="petit" style="margin-top:8px">Touchez la carte pour poser un arrêt, faites glisser une épingle pour la déplacer. Le tracé suit les rues.</p>
+  </div>
+  <div class="pad">
+    <div id="lArrets" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="rang"><span class="petit etire" id="eSauve">Enregistré automatiquement</span><span class="petit" id="eDist"></span></div>
+    <details class="carte">
+      <summary style="font-weight:600;min-height:28px;cursor:pointer">Réglages du tour</summary>
+      <label for="tTitre">Titre<input type="text" id="tTitre" maxlength="120"></label>
+      <label for="tVille">Ville<input type="text" id="tVille" maxlength="80"></label>
+      <div class="rang">
+        <label class="etire" for="tLangue">Langue<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option></select></label>
+        <label class="etire" for="tMode">Parcours<select id="tMode"><option value="pied">À pied</option><option value="voiture">En voiture</option></select></label>
+      </div>
+      <label for="tIntro">Mot d'accueil (lu au départ)<textarea id="tIntro" rows="4" maxlength="6000"></textarea></label>
+      <label for="tFin">Mot de fin (lu à l'arrivée)<textarea id="tFin" rows="3" maxlength="6000"></textarea></label>
+    </details>
+    <div class="rang bas">
+      <a class="btn etire" id="bApercu" target="_blank" rel="noopener">Aperçu client</a>
+      <button class="danger" id="bSupprTour">Supprimer</button>
+    </div>
+    <div class="carte" id="confSuppr" hidden role="alertdialog" aria-labelledby="confTxt">
+      <p id="confTxt"><b>Supprimer ce tour ?</b> Ses codes cesseront de fonctionner. C'est définitif.</p>
+      <div class="rang"><button class="danger etire" id="bSupprOui">Oui, supprimer</button><button class="etire" id="bSupprNon">Annuler</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Un arrêt -->
+<section class="vue" id="vArret" hidden>
+  <div class="barre"><button class="retour" id="bRetourEd" aria-label="Retour au tour">‹</button><h1 id="aTitre"></h1></div>
+  <div class="pad" style="background:#fff">
+    <label for="aNom">Nom du lieu<input type="text" id="aNom" maxlength="120"></label>
+    <label for="aTexte">Ce que le visiteur entend<textarea id="aTexte" rows="9" maxlength="6000" placeholder="Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier."></textarea></label>
+    <p class="petit" id="aCompte"></p>
+    <div>
+      <div class="rang" style="justify-content:space-between"><label for="aRayon" style="flex-direction:row">Distance de déclenchement</label><span class="gris" id="aRayonTxt"></span></div>
+      <input type="range" id="aRayon" min="15" max="150" step="5">
+    </div>
+    <div class="rang bas">
+      <button class="etire" id="bEcouter">Écouter</button>
+      <button class="plein etire" id="bArretOk">Terminé</button>
+    </div>
+    <button class="danger" id="bSupprArret">Supprimer cet arrêt</button>
+  </div>
+</section>
+
+<!-- 5. Partage -->
+<section class="vue" id="vPartage" hidden>
+  <div class="barre"><button class="retour" id="bRetourEd2" aria-label="Retour au tour">‹</button><h1>Partager le tour</h1><span class="pastille att" id="pEtat">Brouillon</span></div>
+  <div class="pad">
+    <div class="carte">
+      <div class="rang"><label for="pPublie" class="etire" style="flex-direction:row;font-size:16px">Tour publié</label><input type="checkbox" id="pPublie"></div>
+      <p class="petit">Un tour publié s'ouvre avec un code valide. Vous seul gardez un accès permanent.</p>
+      <div class="msg" id="mPublie" role="alert"></div>
+    </div>
+    <div id="pSuite" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="carte">
+        <div class="rang">
+          <div class="qr" id="pQr" style="width:112px;flex:none;padding:6px"></div>
+          <div class="etire" style="display:flex;flex-direction:column;gap:8px">
+            <b style="font-size:14px;word-break:break-all" id="pLien"></b>
+            <p class="petit">Le lien et le QR code ne suffisent pas : il faut un code.</p>
+            <button id="bCopier">Copier le lien</button>
+          </div>
+        </div>
+      </div>
+      <div class="carte">
+        <h2>Codes clients</h2>
+        <p class="petit">Un code par client, ou un code de groupe à scanner.</p>
+        <div class="rang"><button class="etire" id="kClient" aria-pressed="true">Un client</button><button class="etire" id="kGroupe" aria-pressed="false">Un groupe</button></div>
+        <div class="rang" id="pPlaces" hidden style="justify-content:space-between">
+          <b style="font-size:14px">Nombre de téléphones</b>
+          <div class="rang" style="gap:6px"><button class="carre" id="bMoins" aria-label="Un téléphone de moins">−</button><b id="pN" style="min-width:36px;text-align:center;font-size:18px">10</b><button class="carre" id="bPlus" aria-label="Un téléphone de plus">+</button></div>
+        </div>
+        <b style="font-size:14px">Durée de validité</b>
+        <div class="rang" id="pDurees"><button class="etire" data-h="24" aria-pressed="false">24 h</button><button class="etire" data-h="72" aria-pressed="true">3 jours</button><button class="etire" data-h="168" aria-pressed="false">7 jours</button></div>
+        <button class="sombre" id="bCreerCode">Créer un code client</button>
+        <div class="msg" id="mCode2" role="alert"></div>
+        <p class="petit" id="pQuota"></p>
+        <div id="lCodes" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5b. QR de groupe -->
+<section class="vue" id="vGroupe" hidden>
+  <div class="barre"><button class="retour" id="bRetourPartage" aria-label="Retour au partage">‹</button><h1>Code de groupe</h1><span class="pastille ok">Ouvert</span></div>
+  <div class="pad" style="background:#fff;align-items:center">
+    <div style="font-size:24px;font-weight:700;text-align:center" id="gTitre"></div>
+    <div class="qr" id="gQr" style="width:min(300px,80vw)"></div>
+    <div style="text-align:center"><div style="font-size:20px;font-weight:700">Scannez pour suivre la visite</div><div class="gris" style="font-size:15px">Scan to join · Scannen und mitgehen</div></div>
+    <div class="codel" style="width:100%"><div><b id="gCompte" style="letter-spacing:0;font-size:18px"></b><div class="petit" id="gDuree"></div></div><b id="gCode"></b></div>
+    <div class="rang bas" style="width:100%"><button class="etire" id="bEnvoyerGroupe">Envoyer le lien</button><button class="etire danger" id="bFermerCode">Fermer le code</button></div>
+  </div>
+</section>
+
+<script src="config.js"></script>
+<script src="lib/qrcode.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  'use strict';
+  const CFG = window.GUIDE_CONFIG || {}, API = CFG.API_URL || '/api-local';
+  const $ = (id) => document.getElementById(id);
+  const stock = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  const el = (tag, props, enfants) => {
+    const n = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => { if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); });
+    (enfants || []).forEach((c) => n.appendChild(c));
+    return n;
+  };
+  let jeton = stock.get('guide-jeton'), guide = null, tours = [], quota = null;
+  let tour = null, arretCourant = -1, type = 'client', places = 10, heures = 72, codeGroupe = null, minuterie = null;
+
+  /* ---------- serveur ---------- */
+  async function api(action, p) {
+    let r;
+    try { r = await (await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, jeton: jeton }, p || {})) })).json(); }
+    catch (e) { return { ok: false, erreur: 'reseau', message: 'Pas de connexion au serveur. Réessayez dans un instant.' }; }
+    if (!r.ok && r.erreur === 'session') { jeton = null; stock.del('guide-jeton'); montrer('vConnexion'); }
+    return r;
+  }
+  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vArret', 'vPartage', 'vGroupe'];
+  function montrer(id) {
+    VUES.forEach((v) => { $(v).hidden = v !== id; });
+    window.scrollTo(0, 0);
+    if (id !== 'vGroupe' && minuterie) { clearInterval(minuterie); minuterie = null; }
+    if (id === 'vEditeur' && carte) setTimeout(() => carte.invalidateSize(), 50);
+  }
+  const lienTour = () => location.origin + location.pathname.replace(/guide\/(index\.html)?$/, '') + 't/?v=' + tour.id;
+  const joli = (c) => c.slice(0, 3) + '-' + c.slice(3);
+  const dureeTxt = (h) => (h === 24 ? '24 h' : h === 72 ? '3 jours' : '7 jours');
+
+  /* ---------- connexion ---------- */
+  $('fEmail').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('mEmail').textContent = ''; $('bEmail').disabled = true;
+    const r = await api('connexion_demander', { email: $('email').value });
+    $('bEmail').disabled = false;
+    if (!r.ok && r.erreur !== 'attendre') { $('mEmail').textContent = r.message; return; }
+    $('fCode').hidden = false; $('mCode').textContent = r.ok ? '' : r.message; $('code').focus();
+  });
+  $('fCode').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('mCode').textContent = ''; $('bCode').disabled = true;
+    const r = await api('connexion_verifier', { email: $('email').value, code: $('code').value });
+    $('bCode').disabled = false;
+    if (!r.ok) { $('mCode').textContent = r.message; return; }
+    jeton = r.jeton; stock.set('guide-jeton', jeton); $('code').value = ''; $('fCode').hidden = true;
+    chargerTours();
+  });
+  $('bDeco').onclick = async () => { await api('deconnexion'); jeton = null; stock.del('guide-jeton'); montrer('vConnexion'); };
+
+  /* ---------- mes tours ---------- */
+  async function chargerTours() {
+    const r = await api('tours_lister');
+    if (!r.ok) { if (r.erreur !== 'session') { montrer('vConnexion'); $('mEmail').textContent = r.message; } return; }
+    guide = r.guide; tours = r.tours; quota = r.quota;
+    $('nomGuide').value = guide.nom || '';
+    const l = $('lTours'); l.textContent = '';
+    if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
+    tours.forEach((t) => {
+      l.appendChild(el('div', { class: 'carte' }, [
+        el('div', { class: 'rang' }, [el('b', { class: 'etire', text: t.titre, style: 'font-size:17px' }), el('span', { class: 'pastille ' + (t.publie ? 'ok' : 'att'), text: t.publie ? 'Publié' : 'Brouillon' })]),
+        el('p', { class: 'gris', text: t.arrets + (t.arrets > 1 ? ' arrêts' : ' arrêt') + ' · ' + (t.mode === 'voiture' ? 'en voiture' : 'à pied') }),
+        el('div', { class: 'rang' }, [
+          el('button', { class: 'etire', text: 'Modifier', onclick: () => ouvrirTour(t.id, 'vEditeur') }),
+          el('button', { class: 'etire', text: 'Partager', onclick: () => ouvrirTour(t.id, 'vPartage') })
+        ])
+      ]));
+    });
+    $('quotaTours').textContent = quota.limite === null ? 'Abonnement : places illimitées.' : 'Places offertes utilisées ce mois-ci : ' + quota.prises + ' sur ' + quota.limite + '.';
+    montrer('vTours');
+  }
+  let tNom = 0;
+  $('nomGuide').addEventListener('input', () => {
+    clearTimeout(tNom); $('mNom').textContent = '';
+    tNom = setTimeout(async () => { const r = await api('profil', { nom: $('nomGuide').value }); if (r.ok) { guide = r.guide; $('mNom').textContent = 'Nom enregistré.'; } }, 800);
+  });
+  $('bNouveau').onclick = async () => {
+    $('bNouveau').disabled = true;
+    const r = await api('tour_enregistrer', { tour: { titre: 'Nouveau tour', langue: 'fr', arrets: [], trace: [] } });
+    $('bNouveau').disabled = false;
+    if (r.ok) ouvrirTour(r.id, 'vEditeur');
+  };
+  async function ouvrirTour(id, vue) {
+    const r = await api('tour_lire', { id: id });
+    if (!r.ok) return;
+    tour = r.tour;
+    if (vue === 'vPartage') ouvrirPartage(); else ouvrirEditeur();
+  }
+
+  /* ---------- éditeur ---------- */
+  let carte = null, epingles = [], ligne = null, tSauve = 0, tTrace = 0, sauveEnCours = Promise.resolve();
+  function initCarte() {
+    if (carte || !window.L) return;
+    carte = L.map('carte', { zoomControl: true, attributionControl: true }).setView([49.6106, 6.1302], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(carte);
+    ligne = L.polyline([], { color: '#0F766E', weight: 5, opacity: .85 }).addTo(carte);
+    carte.on('click', (e) => ajouterArret(e.latlng.lat, e.latlng.lng));
+  }
+  function ouvrirEditeur() {
+    montrer('vEditeur'); initCarte();
+    $('tTitre').value = tour.titre; $('tVille').value = tour.ville || ''; $('tLangue').value = tour.langue || 'fr'; $('tMode').value = tour.mode || 'pied';
+    $('tIntro').value = tour.intro || ''; $('tFin').value = tour.fin || '';
+    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement';
+    dessiner(true);
+  }
+  function dessiner(cadrer) {
+    $('eTitre').textContent = tour.titre;
+    $('eEtat').textContent = tour.publie ? 'Publié' : 'Brouillon'; $('eEtat').className = 'pastille ' + (tour.publie ? 'ok' : 'att');
+    $('bApercu').href = lienTour() + '&apercu=1';
+    const l = $('lArrets'); l.textContent = '';
+    if (!tour.arrets.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun arrêt. Touchez la carte à l\'endroit du premier lieu.' }));
+    tour.arrets.forEach((a, i) => {
+      const mots = (a.texte || '').trim() ? (a.texte.trim().split(/\s+/).length + ' mots') : 'Texte à écrire';
+      l.appendChild(el('div', { class: 'arret' }, [
+        el('div', { class: 'num', text: String(i + 1) }),
+        el('button', { class: 'txt', onclick: () => ouvrirArret(i), 'aria-label': 'Modifier l\'arrêt ' + (i + 1) + ' : ' + a.nom }, [el('b', { text: a.nom }), el('span', { text: mots })]),
+        el('button', { class: 'fl', text: '↑', 'aria-label': 'Monter l\'arrêt ' + (i + 1), onclick: () => deplacer(i, -1) }),
+        el('button', { class: 'fl', text: '↓', 'aria-label': 'Descendre l\'arrêt ' + (i + 1), onclick: () => deplacer(i, 1) })
+      ]));
+    });
+    if (!carte) return;
+    epingles.forEach((m) => m.remove()); epingles = [];
+    tour.arrets.forEach((a, i) => {
+      const m = L.marker([a.lat, a.lon], { draggable: true, icon: L.divIcon({ className: '', html: '<div class="epingle">' + (i + 1) + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(carte);
+      m.on('dragend', () => { const p = m.getLatLng(); a.lat = p.lat; a.lon = p.lng; tracer(); sauver(); });
+      m.on('click', () => ouvrirArret(i));
+      epingles.push(m);
+    });
+    const pts = tour.trace && tour.trace.length > 1 ? tour.trace : tour.arrets.map((a) => [a.lat, a.lon]);
+    ligne.setLatLngs(pts);
+    majDistance(pts);
+    if (cadrer) {
+      if (tour.arrets.length > 1) carte.fitBounds(L.latLngBounds(tour.arrets.map((a) => [a.lat, a.lon])), { padding: [30, 30], maxZoom: 17 });
+      else if (tour.arrets.length === 1) carte.setView([tour.arrets[0].lat, tour.arrets[0].lon], 16);
+    }
+  }
+  function majDistance(pts) {
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += L.latLng(pts[i - 1]).distanceTo(L.latLng(pts[i]));
+    $('eDist').textContent = pts.length > 1 ? (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') : '';
+  }
+  function ajouterArret(lat, lon) {
+    if (tour.arrets.length >= 40) return;
+    tour.arrets.push({ nom: 'Arrêt ' + (tour.arrets.length + 1), lat: lat, lon: lon, rayon: 40, texte: '' });
+    dessiner(false); tracer(); sauver();
+  }
+  function deplacer(i, sens) {
+    const j = i + sens; if (j < 0 || j >= tour.arrets.length) return;
+    const a = tour.arrets[i]; tour.arrets[i] = tour.arrets[j]; tour.arrets[j] = a;
+    dessiner(false); tracer(); sauver();
+  }
+  /* Tracé sur les rues (OSRM) ; lignes droites si le service ne répond pas */
+  function tracer() {
+    clearTimeout(tTrace);
+    tTrace = setTimeout(async () => {
+      const a = tour.arrets, droit = a.map((x) => [x.lat, x.lon]);
+      if (a.length < 2) { tour.trace = []; dessiner(false); sauver(); return; }
+      let trace = droit;
+      try {
+        const profil = tour.mode === 'voiture' ? 'routed-car' : 'routed-foot';
+        const url = 'https://routing.openstreetmap.de/' + profil + '/route/v1/driving/' + a.map((x) => x.lon.toFixed(5) + ',' + x.lat.toFixed(5)).join(';') + '?overview=full&geometries=geojson';
+        const r = await (await fetch(url)).json();
+        const c = r.routes && r.routes[0] && r.routes[0].geometry && r.routes[0].geometry.coordinates;
+        if (c && c.length > 1) trace = c.map((p) => [p[1], p[0]]);
+      } catch (e) {}
+      tour.trace = trace; ligne.setLatLngs(trace); majDistance(trace); sauver();
+    }, 600);
+  }
+  function sauver() {
+    clearTimeout(tSauve); $('eSauve').textContent = 'Enregistrement…';
+    tSauve = setTimeout(() => { sauveEnCours = sauveEnCours.then(sauverMaintenant); }, 700);
+  }
+  async function sauverMaintenant() {
+    clearTimeout(tSauve);
+    const r = await api('tour_enregistrer', { tour: tour });
+    $('eSauve').textContent = r.ok ? 'Enregistré' : (r.message || 'Enregistrement impossible');
+    return r;
+  }
+  [['tTitre', 'titre'], ['tVille', 'ville'], ['tLangue', 'langue'], ['tIntro', 'intro'], ['tFin', 'fin']].forEach(([id, k]) => {
+    $(id).addEventListener('input', () => { tour[k] = $(id).value; if (k === 'titre') $('eTitre').textContent = tour.titre; sauver(); });
+  });
+  $('tMode').addEventListener('change', () => { tour.mode = $('tMode').value; tracer(); sauver(); });
+  $('fVille').addEventListener('submit', async (e) => {
+    e.preventDefault(); const q = $('ville').value.trim(); if (!q || !carte) return;
+    try {
+      const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))).json();
+      if (r[0]) { carte.setView([Number(r[0].lat), Number(r[0].lon)], 15); if (!tour.ville) { tour.ville = q; $('tVille').value = q; sauver(); } }
+    } catch (x) {}
+  });
+  $('bRetourTours').onclick = async () => { await sauveEnCours; await sauverMaintenant(); chargerTours(); };
+  $('bPartager').onclick = async () => { await sauveEnCours; await sauverMaintenant(); ouvrirPartage(); };
+  $('bSupprTour').onclick = () => { $('confSuppr').hidden = false; $('bSupprNon').focus(); };
+  $('bSupprNon').onclick = () => { $('confSuppr').hidden = true; };
+  $('bSupprOui').onclick = async () => { clearTimeout(tSauve); await sauveEnCours; const r = await api('tour_supprimer', { id: tour.id }); if (r.ok) chargerTours(); };
+
+  /* ---------- un arrêt ---------- */
+  function ouvrirArret(i) {
+    arretCourant = i; const a = tour.arrets[i];
+    $('aTitre').textContent = 'Arrêt ' + (i + 1);
+    $('aNom').value = a.nom; $('aTexte').value = a.texte || ''; $('aRayon').value = Math.min(150, a.rayon || 40);
+    majArret(); montrer('vArret');
+  }
+  function majArret() {
+    const a = tour.arrets[arretCourant], mots = (a.texte || '').trim() ? a.texte.trim().split(/\s+/).length : 0;
+    $('aRayonTxt').textContent = (a.rayon || 40) + ' m';
+    $('aCompte').textContent = mots ? mots + ' mots, environ ' + Math.max(1, Math.round(mots / 150)) + ' min d\'écoute' : 'Comptez 150 à 250 mots pour une à deux minutes d\'écoute.';
+  }
+  $('aNom').addEventListener('input', () => { tour.arrets[arretCourant].nom = $('aNom').value; sauver(); });
+  $('aTexte').addEventListener('input', () => { tour.arrets[arretCourant].texte = $('aTexte').value; majArret(); sauver(); });
+  $('aRayon').addEventListener('input', () => { tour.arrets[arretCourant].rayon = Number($('aRayon').value); majArret(); sauver(); });
+  $('bEcouter').onclick = () => {
+    const s = window.speechSynthesis; if (!s) return;
+    if (s.speaking) { s.cancel(); $('bEcouter').textContent = 'Écouter'; return; }
+    const u = new SpeechSynthesisUtterance($('aTexte').value || $('aNom').value); u.lang = tour.langue || 'fr';
+    u.onend = () => { $('bEcouter').textContent = 'Écouter'; };
+    $('bEcouter').textContent = 'Arrêter'; s.speak(u);
+  };
+  function quitterArret() { if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
+  $('bRetourEd').onclick = quitterArret; $('bArretOk').onclick = quitterArret;
+  $('bSupprArret').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); tour.arrets.splice(arretCourant, 1); montrer('vEditeur'); dessiner(false); tracer(); sauver(); };
+
+  /* ---------- partage et codes ---------- */
+  function qr(cible, texte) {
+    const q = qrcode(0, 'M'); q.addData(texte); q.make();
+    cible.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    const svg = cible.querySelector('svg'); if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'QR code'); }
+  }
+  async function ouvrirPartage() {
+    montrer('vPartage');
+    $('mPublie').textContent = ''; $('mCode2').textContent = '';
+    majPartage();
+    if (tour.publie) await chargerCodes();
+  }
+  function majPartage() {
+    $('pPublie').checked = !!tour.publie;
+    $('pEtat').textContent = tour.publie ? 'Publié' : 'Brouillon'; $('pEtat').className = 'pastille ' + (tour.publie ? 'ok' : 'att');
+    $('pSuite').hidden = !tour.publie; $('pSuite').style.display = tour.publie ? 'flex' : 'none';
+    if (tour.publie) { $('pLien').textContent = lienTour().replace(/^https?:\/\//, ''); qr($('pQr'), lienTour()); }
+    $('kClient').setAttribute('aria-pressed', String(type === 'client')); $('kGroupe').setAttribute('aria-pressed', String(type === 'groupe'));
+    $('pPlaces').hidden = type !== 'groupe'; $('pN').textContent = String(places);
+    $('bCreerCode').textContent = type === 'groupe' ? 'Créer un code de groupe' : 'Créer un code client';
+    $('pDurees').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.h) === heures)));
+  }
+  $('pPublie').addEventListener('change', async () => {
+    $('mPublie').textContent = ''; tour.publie = $('pPublie').checked;
+    const r = await sauverMaintenant();
+    if (!r.ok) { tour.publie = false; $('mPublie').textContent = r.message; }
+    majPartage(); if (tour.publie) chargerCodes();
+  });
+  $('kClient').onclick = () => { type = 'client'; majPartage(); };
+  $('kGroupe').onclick = () => { type = 'groupe'; majPartage(); };
+  $('bMoins').onclick = () => { places = Math.max(2, places - 1); majPartage(); };
+  $('bPlus').onclick = () => { places = Math.min(50, places + 1); majPartage(); };
+  $('pDurees').querySelectorAll('button').forEach((b) => { b.onclick = () => { heures = Number(b.dataset.h); majPartage(); }; });
+  $('bCopier').onclick = async () => { try { await navigator.clipboard.writeText(lienTour()); $('bCopier').textContent = 'Lien copié'; setTimeout(() => { $('bCopier').textContent = 'Copier le lien'; }, 2000); } catch (e) {} };
+  function etatCode(c) {
+    if (c.annule) return 'Annulé';
+    if (c.expire) return 'Expiré';
+    const dur = c.fin ? 'jusqu\'au ' + new Date(c.fin).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'valable ' + dureeTxt(c.heures) + ' après la 1re ouverture';
+    return (c.type === 'groupe' ? c.prises + ' sur ' + c.places + ' téléphones · ' : (c.prises ? 'utilisé · ' : 'pas encore utilisé · ')) + dur;
+  }
+  async function envoyer(c) {
+    const lien = lienTour() + (c.type === 'groupe' ? '#c=' + c.code : '');
+    const texte = 'Votre audioguide « ' + tour.titre + ' » : ' + lien + (c.type === 'groupe' ? '' : '\nCode d\'accès : ' + joli(c.code));
+    if (navigator.share) { try { await navigator.share({ title: tour.titre, text: texte }); return true; } catch (e) { return false; } }
+    try { await navigator.clipboard.writeText(texte); return true; } catch (e) { return false; }
+  }
+  async function chargerCodes() {
+    const r = await api('codes_lister', { tour: tour.id });
+    if (!r.ok) return;
+    quota = r.quota;
+    $('pQuota').textContent = quota.limite === null ? 'Abonnement : places illimitées.' : 'Places offertes utilisées ce mois-ci : ' + quota.prises + ' sur ' + quota.limite + '.';
+    const l = $('lCodes'); l.textContent = '';
+    r.codes.forEach((c) => {
+      const actif = !c.annule && !c.expire;
+      const actions = el('div', { class: 'rang', style: 'gap:4px' });
+      if (actif && c.type === 'groupe') actions.appendChild(el('button', { class: 'lien', text: 'QR', 'aria-label': 'Afficher le QR code du groupe ' + joli(c.code), onclick: () => ouvrirGroupe(c) }));
+      if (actif) actions.appendChild(el('button', { class: 'lien', text: 'Envoyer', 'aria-label': 'Envoyer le code ' + joli(c.code), onclick: async (e) => { const b = e.currentTarget; if (await envoyer(c) && !navigator.share) { b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Envoyer'; }, 2000); } } }));
+      if (actif) actions.appendChild(el('button', { class: 'lien danger', text: 'Annuler', 'aria-label': 'Annuler le code ' + joli(c.code), onclick: async () => { await api('code_annuler', { code: c.code }); chargerCodes(); } }));
+      l.appendChild(el('div', { class: 'codel', style: actif ? '' : 'opacity:.6' }, [el('div', {}, [el('b', { text: joli(c.code) }), el('div', { class: 'petit', text: etatCode(c) })]), actions]));
+    });
+    return r.codes;
+  }
+  $('bCreerCode').onclick = async () => {
+    $('mCode2').textContent = ''; $('bCreerCode').disabled = true;
+    const r = await api('code_creer', { tour: tour.id, type: type, places: places, heures: heures });
+    $('bCreerCode').disabled = false;
+    if (!r.ok) { $('mCode2').textContent = r.message + (r.erreur === 'limite_places' ? ' Les places illimitées viendront avec l\'abonnement.' : ''); return; }
+    await chargerCodes();
+    if (r.code.type === 'groupe') ouvrirGroupe(r.code);
+  };
+
+  /* ---------- QR de groupe ---------- */
+  function ouvrirGroupe(c) {
+    codeGroupe = c; montrer('vGroupe');
+    $('gTitre').textContent = tour.titre; $('gCode').textContent = joli(c.code);
+    qr($('gQr'), lienTour() + '#c=' + c.code);
+    majGroupe(c);
+    minuterie = setInterval(async () => {
+      const r = await api('codes_lister', { tour: tour.id });
+      const x = r.ok && r.codes.filter((k) => k.code === codeGroupe.code)[0];
+      if (x) { codeGroupe = x; majGroupe(x); }
+    }, 8000);
+  }
+  function majGroupe(c) {
+    $('gCompte').textContent = c.prises + ' sur ' + c.places + ' connectés';
+    $('gDuree').textContent = c.fin ? 'Valable jusqu\'au ' + new Date(c.fin).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Valable ' + dureeTxt(c.heures) + ' après le premier scan';
+  }
+  $('bRetourPartage').onclick = () => ouvrirPartage();
+  $('bEnvoyerGroupe').onclick = () => envoyer(codeGroupe);
+  $('bFermerCode').onclick = async () => { await api('code_annuler', { code: codeGroupe.code }); ouvrirPartage(); };
+  $('bRetourEd2').onclick = () => ouvrirEditeur();
+
+  /* ---------- départ ---------- */
+  if (jeton) chargerTours(); else montrer('vConnexion');
+})();
+</script>
+</body>
+</html>
