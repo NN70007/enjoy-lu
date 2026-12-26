@@ -4,6 +4,11 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { charger } = require('./google-faux');
 const racine = path.join(__dirname, '..', '..'), port = Number(process.argv[2]) || 8765, s = charger();
+/* Essai de l'administration en local : admin@exemple.lu est administrateur, Google et Azure ont une fausse clé,
+   ElevenLabs n'en a pas ; les « fournisseurs » répondent par un bip (guide/dev/essai.mp3), rien ne sort sur Internet. */
+s.proprietes.ADMINS = 'admin@exemple.lu'; s.proprietes.CLE_GOOGLE_TTS = 'locale'; s.proprietes.CLE_AZURE_TTS = 'locale'; s.proprietes.REGION_AZURE_TTS = 'westeurope';
+const bip = fs.readFileSync(path.join(__dirname, 'essai.mp3'));
+s.web.reponse = (url) => (url.includes('googleapis') ? { code: 200, texte: JSON.stringify({ audioContent: bip.toString('base64') }) } : { code: 200, octets: Array.from(bip) });
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

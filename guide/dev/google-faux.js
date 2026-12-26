@@ -22,7 +22,8 @@ function fausseFeuille(nom) {
 }
 
 function charger() {
-  const feuilles = {}, proprietes = {}, cache = {}, courriels = [];
+  const feuilles = {}, proprietes = {}, cache = {}, courriels = [], appelsWeb = [];
+  const web = { reponse: null };   /* web.reponse(url, options) -> { code, texte } ou { code, octets } */
   const horloge = { t: Date.now() };
   const ctx = {
     console,
@@ -37,10 +38,17 @@ function charger() {
     }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     MailApp: { sendEmail: (a, sujet, corps) => courriels.push({ a, sujet, corps }) },
+    UrlFetchApp: { fetch: (url, options) => {
+      appelsWeb.push({ url, options });
+      const r = (web.reponse && web.reponse(url, options)) || { code: 500, texte: 'pas de réponse simulée' };
+      return { getResponseCode: () => r.code, getContentText: () => (r.texte !== undefined ? r.texte : ''), getContent: () => (r.octets || []).map((b) => (b > 127 ? b - 256 : b)) };
+    } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ texte: t, setMimeType() { return this; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      base64Decode: (t) => Array.from(Buffer.from(t, 'base64')).map((b) => (b > 127 ? b - 256 : b)),
+      base64Encode: (o) => Buffer.from(o.map((b) => (b + 256) % 256)).toString('base64'),
       computeDigest: (algo, texte) => Array.from(crypto.createHash('sha256').update(texte, 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b))
     }
   };
@@ -49,6 +57,6 @@ function charger() {
   ctx.maintenant_ = () => horloge.t;
   const appel = (action, params) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(Object.assign({ action }, params || {})) } }).texte);
   const dernierCode = () => { const m = courriels.length && /code de connexion est : (\d{6})/.exec(courriels[courriels.length - 1].corps); return m ? m[1] : null; };
-  return { ctx, appel, feuilles, courriels, horloge, dernierCode };
+  return { ctx, appel, feuilles, courriels, horloge, dernierCode, proprietes, appelsWeb, web };
 }
 module.exports = { charger };

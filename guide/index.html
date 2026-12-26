@@ -98,6 +98,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <label for="nomGuide">Votre nom, tel que vos clients le verront<input type="text" id="nomGuide" maxlength="80" placeholder="Prénom Nom"></label>
       <div class="msg bon" id="mNom"></div>
     </div>
+    <a class="btn" id="lAdmin" href="admin.html" style="display:none">Administration</a>
     <div class="carte bas">
       <h2>Offre gratuite</h2>
       <p class="gris">1 tour publié, 5 places offertes par mois (codes clients et de groupe).</p>
@@ -279,6 +280,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (!r.ok) { if (r.erreur !== 'session') { montrer('vConnexion'); $('mEmail').textContent = r.message; } return; }
     guide = r.guide; tours = r.tours; quota = r.quota;
     $('nomGuide').value = guide.nom || '';
+    $('lAdmin').style.display = guide.admin ? '' : 'none';
     const l = $('lTours'); l.textContent = '';
     if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
     tours.forEach((t) => {

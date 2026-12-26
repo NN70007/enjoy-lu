@@ -1,11 +1,13 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-26.1';
+var VERSION = '2026-12-27.1';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
   MAX_ARRETS: 40, MAX_TEXTE: 6000, MAX_TRACE: 5000, MAX_PLACES_GROUPE: 50,
-  DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30
+  DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30,
+  ADMINS_INITIAUX: ['jb@niedercorn.com'],   /* remplacé par la propriété du script ADMINS (adresses séparées par des virgules) */
+  ESSAI_VOIX_MAX: 300, ESSAIS_VOIX_HEURE: 20, VOIX_MORCEAU: 1800
 };
 var FEUILLES = {
   Guides: ['email', 'nom', 'cree', 'offre'],
@@ -13,7 +15,8 @@ var FEUILLES = {
   Sessions: ['jeton', 'email', 'expire'],
   Tours: ['id', 'email', 'titre', 'publie', 'maj', 'j1', 'j2', 'j3', 'j4'],
   Codes: ['code', 'tour', 'email', 'type', 'places', 'heures', 'cree', 'premier', 'annule'],
-  Acces: ['code', 'appareil', 'date']
+  Acces: ['code', 'appareil', 'date'],
+  Reglages: ['cle', 'valeur', 'maj', 'par']
 };
 var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -25,9 +28,12 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var f = ACTIONS[String(req.action || '')];
     if (!f) throw err_('action', 'Action inconnue');
-    var verrou = LockService.getScriptLock();
-    verrou.waitLock(20000);
-    try { rep = f(req) || {}; rep.ok = true; } finally { verrou.releaseLock(); }
+    if (SANS_VERROU[String(req.action)]) { rep = f(req) || {}; rep.ok = true; }   /* appels lents vers un fournisseur : ne bloquent pas les autres */
+    else {
+      var verrou = LockService.getScriptLock();
+      verrou.waitLock(20000);
+      try { rep = f(req) || {}; rep.ok = true; } finally { verrou.releaseLock(); }
+    }
   } catch (x) {
     rep = { ok: false, erreur: x.code || 'erreur', message: x.code ? x.message : 'Erreur du serveur' };
     if (x.info) rep.info = x.info;
@@ -123,7 +129,7 @@ function connexionVerifier_(req) {
   ajouter_('Sessions', { jeton: hash_(jeton), email: email, expire: t + CONFIG.SESSION_JOURS * 86400000 });
   return { jeton: jeton, guide: guidePublic_(g) };
 }
-function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit') }; }
+function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit'), admin: estAdmin_(g) }; }
 function session_(req) {
   var h = hash_(String(req.jeton || '')), t = maintenant_();
   var s = lire_('Sessions').filter(function (x) { return String(x.jeton) === h; })[0];
@@ -187,7 +193,7 @@ function toursLister_(req) {
   var g = session_(req);
   var tours = lire_('Tours').filter(function (x) { return String(x.email) === String(g.email); }).map(resume_);
   tours.sort(function (a, b) { return b.maj - a.maj; });
-  return { guide: guidePublic_(g), tours: tours, quota: quota_(g) };
+  return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun' } };
 }
 function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c }; }
 function tourEnregistrer_(req) {
@@ -307,10 +313,131 @@ function tourApercu_(req) {
   return { tour: contenu, guide: String(g.nom || ''), fin: 0, apercu: true };
 }
 
+/* ---------- administration : réglages ---------- */
+function admins_() {
+  var p = PropertiesService.getScriptProperties().getProperty('ADMINS');
+  return (p ? p.split(',') : CONFIG.ADMINS_INITIAUX).map(function (x) { return String(x).trim().toLowerCase(); }).filter(function (x) { return x; });
+}
+function estAdmin_(g) { return admins_().indexOf(String(g.email).toLowerCase()) >= 0; }
+function admin_(req) { var g = session_(req); if (!estAdmin_(g)) throw err_('interdit', 'Réservé à l\'administrateur.'); return g; }
+var REGLAGES = { voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } } };
+function reglage_(cle) {
+  var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0], v = l ? String(l.valeur) : '';
+  return REGLAGES[cle].valide(v) ? v : REGLAGES[cle].defaut;
+}
+function reglageEcrire_(cle, valeur, g) {
+  var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0];
+  if (l) { l.valeur = valeur; l.maj = maintenant_(); l.par = g.email; ecrire_('Reglages', l); }
+  else ajouter_('Reglages', { cle: cle, valeur: valeur, maj: maintenant_(), par: g.email });
+}
+
+/* ---------- voix professionnelles : un fournisseur = une entrée ci-dessous ----------
+   Les clés ne sont jamais dans le code ni dans la feuille : propriétés du script uniquement.
+   prix = dollars par million de caractères, relevé indicatif du 27/12/2026 (à revérifier chez le fournisseur). */
+var LANGUES_VOIX = ['fr', 'en', 'es', 'de', 'it', 'pt', 'nl', 'ru'];
+var VOIX = {
+  google: {
+    nom: 'Google Chirp 3 HD', prix: 30, cles: ['CLE_GOOGLE_TTS'],
+    voix: { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', nl: 'nl-NL', ru: 'ru-RU' },
+    demande: function (texte, langue, p) {
+      var loc = this.voix[langue];
+      return { url: 'https://texttospeech.googleapis.com/v1/text:synthesize', json64: 'audioContent',
+        options: { method: 'post', contentType: 'application/json', headers: { 'X-Goog-Api-Key': p.CLE_GOOGLE_TTS },
+          payload: JSON.stringify({ input: { text: texte }, voice: { languageCode: loc, name: loc + '-Chirp3-HD-' + (p.VOIX_GOOGLE || 'Aoede') }, audioConfig: { audioEncoding: 'MP3' } }) } };
+    }
+  },
+  azure: {
+    nom: 'Azure Neural', prix: 15, cles: ['CLE_AZURE_TTS', 'REGION_AZURE_TTS'],
+    voix: { fr: 'fr-FR-DeniseNeural', en: 'en-GB-SoniaNeural', es: 'es-ES-ElviraNeural', de: 'de-DE-KatjaNeural', it: 'it-IT-ElsaNeural', pt: 'pt-BR-FranciscaNeural', nl: 'nl-NL-FennaNeural', ru: 'ru-RU-SvetlanaNeural' },
+    demande: function (texte, langue, p) {
+      var v = this.voix[langue], loc = v.slice(0, 5);
+      if (!/^[a-z0-9]+$/.test(String(p.REGION_AZURE_TTS))) throw err_('voix', 'La région Azure (REGION_AZURE_TTS) n\'est pas valide.');
+      return { url: 'https://' + p.REGION_AZURE_TTS + '.tts.speech.microsoft.com/cognitiveservices/v1',
+        options: { method: 'post', contentType: 'application/ssml+xml', headers: { 'Ocp-Apim-Subscription-Key': p.CLE_AZURE_TTS, 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3' },
+          payload: '<speak version="1.0" xml:lang="' + loc + '"><voice name="' + v + '">' + xml_(texte) + '</voice></speak>' } };
+    }
+  },
+  elevenlabs: { nom: 'ElevenLabs Multilingual v2', prix: 80, cles: ['CLE_ELEVENLABS'], modele: 'eleven_multilingual_v2', voix: null, demande: demandeEleven_ },
+  elevenlabs_flash: { nom: 'ElevenLabs Flash v2.5', prix: 40, cles: ['CLE_ELEVENLABS'], modele: 'eleven_flash_v2_5', voix: null, demande: demandeEleven_ }
+};
+function demandeEleven_(texte, langue, p) {
+  var voix = String(p.VOIX_ELEVENLABS || '21m00Tcm4TlvDq8ikWAM');
+  if (!/^[A-Za-z0-9]{10,40}$/.test(voix)) throw err_('voix', 'L\'identifiant de voix ElevenLabs (VOIX_ELEVENLABS) n\'est pas valide.');
+  return { url: 'https://api.elevenlabs.io/v1/text-to-speech/' + voix + '?output_format=mp3_44100_128',
+    options: { method: 'post', contentType: 'application/json', headers: { 'xi-api-key': p.CLE_ELEVENLABS },
+      payload: JSON.stringify({ text: texte, model_id: this.modele, language_code: this.modele === 'eleven_flash_v2_5' ? langue : undefined }) } };
+}
+function xml_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); }
+function proprietesVoix_(f) {
+  var sp = PropertiesService.getScriptProperties(), p = {}, manque = [];
+  f.cles.forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; else manque.push(k); });
+  ['VOIX_GOOGLE', 'VOIX_ELEVENLABS'].forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; });
+  return { p: p, manque: manque };
+}
+/* Coupe un long texte en morceaux, en fin de phrase quand c'est possible */
+function morceaux_(texte, max) {
+  var out = [], reste = String(texte).trim();
+  while (reste.length > max) {
+    var bout = reste.slice(0, max), i = Math.max(bout.lastIndexOf('. '), bout.lastIndexOf('! '), bout.lastIndexOf('? '), bout.lastIndexOf('\n'));
+    if (i < max / 3) i = bout.lastIndexOf(' ');
+    if (i < max / 3) i = max - 1;
+    out.push(reste.slice(0, i + 1).trim()); reste = reste.slice(i + 1).trim();
+  }
+  if (reste) out.push(reste);
+  return out;
+}
+/* Texte -> MP3 (base64) avec le fournisseur demandé. Ne touche pas à la feuille. */
+function synthese_(id, texte, langue) {
+  var f = VOIX[id];
+  if (!VOIX.hasOwnProperty(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
+  if (LANGUES_VOIX.indexOf(langue) < 0) throw err_('voix', 'Langue non proposée pour la voix professionnelle.');
+  var pr = proprietesVoix_(f);
+  if (pr.manque.length) throw err_('cle', 'Clé manquante pour ' + f.nom + ' : ' + pr.manque.join(', ') + '.');
+  var octets = [];
+  morceaux_(texte, CONFIG.VOIX_MORCEAU).forEach(function (m) {
+    var d = f.demande(m, langue, pr.p); d.options.muteHttpExceptions = true;
+    var r = UrlFetchApp.fetch(d.url, d.options), code = r.getResponseCode();
+    if (code !== 200) throw err_('voix', f.nom + ' a refusé la demande (code ' + code + ').', { detail: texte_(r.getContentText(), 200) });
+    var bloc = d.json64 ? Utilities.base64Decode(String(JSON.parse(r.getContentText())[d.json64] || '')) : r.getContent();
+    if (!bloc || !bloc.length) throw err_('voix', f.nom + ' n\'a renvoyé aucun son.');
+    for (var i = 0; i < bloc.length; i++) octets.push(bloc[i]);
+  });
+  return { mime: 'audio/mpeg', audio: Utilities.base64Encode(octets) };
+}
+function fournisseursPublics_() {
+  return Object.keys(VOIX).map(function (id) {
+    var f = VOIX[id], pr = proprietesVoix_(f);
+    return { id: id, nom: f.nom, prix: f.prix, pret: !pr.manque.length, manque: pr.manque };
+  });
+}
+function adminReglagesLire_(req) {
+  admin_(req);
+  return { voix: { choisi: reglage_('voix_fournisseur'), fournisseurs: fournisseursPublics_(), langues: LANGUES_VOIX, essaiMax: CONFIG.ESSAI_VOIX_MAX } };
+}
+function adminReglagesEnregistrer_(req) {
+  var g = admin_(req), id = String(req.voix_fournisseur || '');
+  if (!REGLAGES.voix_fournisseur.valide(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
+  if (id !== 'aucun') { var pr = proprietesVoix_(VOIX[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
+  reglageEcrire_('voix_fournisseur', id, g);
+  return adminReglagesLire_(req);
+}
+/* Essai à l'oreille d'un fournisseur (même s'il n'est pas celui choisi) : texte court, nombre d'essais limité */
+function adminVoixTester_(req) {
+  admin_(req);
+  var texte = texte_(req.texte, CONFIG.ESSAI_VOIX_MAX);
+  if (!texte) throw err_('voix', 'Texte d\'essai vide.');
+  var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-voix') || 0);
+  if (n >= CONFIG.ESSAIS_VOIX_HEURE) throw err_('trop', 'Trop d\'essais de voix. Réessayez dans une heure.');
+  cache.put('essais-voix', String(n + 1), 3600);
+  return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
+}
+
+var SANS_VERROU = { admin_voix_tester: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
   tours_lister: toursLister_, tour_lire: tourLire_, tour_enregistrer: tourEnregistrer_, tour_supprimer: tourSupprimer_,
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
-  tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_
+  tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
+  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_
 };

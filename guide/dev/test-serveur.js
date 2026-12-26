@@ -112,4 +112,69 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('codes_lister', { jeton: connecter(s, 'a@exemple.lu'), tour: id }).quota.prises === 0, 'le quota repart à zéro le mois suivant');
 }
 
+/* --- administration : choix du fournisseur de voix --- */
+{
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  ok(s.appel('tours_lister', { jeton: g }).guide.admin === false && s.appel('tours_lister', { jeton: a }).guide.admin === true, 'seul l\'administrateur est marqué admin');
+  ok(s.appel('admin_reglages_lire', { jeton: g }).erreur === 'interdit', 'réglages fermés à un guide');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: g, voix_fournisseur: 'aucun' }).erreur === 'interdit', 'un guide ne change pas le fournisseur');
+  ok(s.appel('admin_voix_tester', { jeton: g, fournisseur: 'google', texte: 'x' }).erreur === 'interdit', 'un guide ne lance pas d\'essai');
+  ok(s.appel('admin_reglages_lire', {}).erreur === 'session', 'réglages fermés sans session');
+  let r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.ok && r.voix.choisi === 'aucun' && r.voix.fournisseurs.length === 4 && r.voix.fournisseurs.every((f) => !f.pret), 'au départ : voix du téléphone, aucune clé');
+  ok(s.appel('tours_lister', { jeton: a }).options.voixPro === false, 'voix pro annoncée fermée aux guides');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'google' }).erreur === 'cle', 'pas de fournisseur sans sa clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'inconnu' }).erreur === 'voix', 'fournisseur inconnu refusé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: '__proto__' }).erreur === 'voix', 'nom piégé refusé');
+  s.proprietes.CLE_GOOGLE_TTS = 'cle-google-secrete'; s.proprietes.CLE_AZURE_TTS = 'cle-azure-secrete';
+  r = s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'google' });
+  ok(r.ok && r.voix.choisi === 'google' && r.voix.fournisseurs[0].pret === true, 'Google choisi en un appel');
+  ok(!JSON.stringify(r).includes('secrete'), 'la clé ne sort jamais du serveur');
+  ok(s.appel('tours_lister', { jeton: g }).options.voixPro === true, 'voix pro annoncée ouverte aux guides');
+  ok(r.voix.fournisseurs[1].pret === false && r.voix.fournisseurs[1].manque.join() === 'REGION_AZURE_TTS', 'Azure : région manquante signalée');
+  s.proprietes.REGION_AZURE_TTS = 'westeurope'; s.proprietes.CLE_ELEVENLABS = 'cle-eleven-secrete';
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'azure' }).voix.choisi === 'azure', 'changement vers Azure');
+  ok(s.feuilles.Reglages._lignes.length === 2 && s.feuilles.Reglages._lignes[1][3] === 'chef@exemple.lu', 'une seule ligne de réglage, avec l\'auteur');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'aucun' }).voix.choisi === 'aucun', 'retour à la voix du téléphone');
+
+  /* essais : la bonne demande part chez le bon fournisseur */
+  const mp3 = [73, 68, 51, 255, 251, 0];
+  s.web.reponse = (url) => (url.includes('googleapis') ? { code: 200, texte: JSON.stringify({ audioContent: Buffer.from(mp3).toString('base64') }) } : { code: 200, octets: mp3 });
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'ru', texte: 'Привет.' });
+  let d = s.appelsWeb[s.appelsWeb.length - 1], corps = JSON.parse(d.options.payload);
+  ok(r.ok && r.mime === 'audio/mpeg' && Buffer.from(r.audio, 'base64').equals(Buffer.from(mp3)), 'Google : son renvoyé intact');
+  ok(d.url === 'https://texttospeech.googleapis.com/v1/text:synthesize' && d.options.headers['X-Goog-Api-Key'] === 'cle-google-secrete' && !d.url.includes('secrete'), 'Google : clé en en-tête, pas dans l\'adresse');
+  ok(corps.voice.name === 'ru-RU-Chirp3-HD-Aoede' && corps.input.text === 'Привет.' && corps.audioConfig.audioEncoding === 'MP3', 'Google : voix russe demandée');
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'azure', langue: 'fr', texte: 'Tom & "Léa" <ici>' });
+  d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.ok && Buffer.from(r.audio, 'base64').equals(Buffer.from(mp3)) && d.url === 'https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1', 'Azure : son renvoyé, bonne région');
+  ok(d.options.payload.includes('<voice name="fr-FR-DeniseNeural">Tom &amp; &quot;Léa&quot; &lt;ici&gt;</voice>'), 'Azure : texte protégé dans le SSML');
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs_flash', langue: 'es', texte: 'Hola.' });
+  d = s.appelsWeb[s.appelsWeb.length - 1]; corps = JSON.parse(d.options.payload);
+  ok(r.ok && d.url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM') && corps.model_id === 'eleven_flash_v2_5' && d.options.headers['xi-api-key'] === 'cle-eleven-secrete', 'ElevenLabs Flash : bon modèle');
+  ok(JSON.parse(s.appelsWeb.length && (s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs', langue: 'es', texte: 'Hola.' }), s.appelsWeb[s.appelsWeb.length - 1].options.payload)).model_id === 'eleven_multilingual_v2', 'ElevenLabs v2 : bon modèle');
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'zz', texte: 'x' }).erreur === 'voix', 'langue inconnue refusée');
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: '   ' }).erreur === 'voix', 'texte vide refusé');
+  const avant = s.appelsWeb.length;
+  s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: 'a'.repeat(5000) });
+  ok(s.appelsWeb.length === avant + 1 && JSON.parse(s.appelsWeb[avant].options.payload).input.text.length === 300, 'essai limité à 300 caractères');
+  s.web.reponse = () => ({ code: 403, texte: 'API key not valid' });
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: 'Bonjour.' });
+  ok(r.erreur === 'voix' && /code 403/.test(r.message) && r.info.detail === 'API key not valid', 'refus du fournisseur expliqué');
+  s.proprietes.REGION_AZURE_TTS = 'evil.example/x?';
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'azure', langue: 'fr', texte: 'x' }).erreur === 'voix', 'région Azure piégée refusée');
+  s.web.reponse = () => ({ code: 200, octets: mp3 });
+  let dernier; for (let i = 0; i < 25; i++) dernier = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs', langue: 'fr', texte: 'x' });
+  ok(dernier.erreur === 'trop', 'essais de voix limités par heure');
+
+  /* long texte : coupé en fin de phrase, sons mis bout à bout */
+  const long = Array.from({ length: 60 }, (_, i) => 'Phrase numéro ' + i + ' du long texte de cet arrêt, avec quelques mots de plus.').join(' ');
+  const m = s.ctx.morceaux_(long, 1800);
+  ok(m.length === Math.ceil(long.length / 1800) + (m.length > Math.ceil(long.length / 1800) ? 1 : 0) && m.every((x) => x.length <= 1800 && /\.$/.test(x)) && m.join(' ') === long, 'découpage sans perte, en fin de phrase');
+  ok(s.ctx.morceaux_('x'.repeat(4000), 1800).join('').length === 4000, 'texte sans espace : découpé quand même');
+  const n0 = s.appelsWeb.length, son = s.ctx.synthese_('elevenlabs', long, 'fr');
+  ok(s.appelsWeb.length - n0 === m.length && Buffer.from(son.audio, 'base64').length === mp3.length * m.length, 'un appel par morceau, sons assemblés');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');
