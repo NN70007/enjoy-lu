@@ -235,10 +235,10 @@ button.danger{background:var(--red);color:#fff}
 </main>
 </div>
 
-<script src="../guide/lib/ecrans-langues.js"></script>
-<script src="../guide/lib/ecrans.js"></script>
+<script src="../guide/lib/ecrans-langues.js?v=20261227a"></script>
+<script src="../guide/lib/ecrans.js?v=20261227a"></script>
 <button class="plein-ecran" id="pleinEcran" hidden aria-label="Fermer la photo"><img alt="" id="pleinImg"></button>
-<script src="../guide/config.js"></script>
+<script src="../guide/config.js?v=20261227a"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <script>
@@ -930,7 +930,7 @@ renderList();
 <script>
 /* Accès : le contenu du tour n'est donné par le serveur qu'avec un code valide (ou au guide connecté, en aperçu). */
 (function () {
-  const CFG = window.GUIDE_CONFIG || {}, API = CFG.API_URL || '/api-local';
+  const CFG = window.GUIDE_CONFIG || {}, API = /^(localhost|127\.)/.test(location.hostname) ? '/api-local' : (CFG.API_URL || '/api-local');   /* en local, toujours le serveur d'essai */
   const el = (id) => document.getElementById(id);
   const stock = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
