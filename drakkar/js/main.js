@@ -187,7 +187,7 @@ function updateMyArms() {
   for (let i = 0; i < 2; i++) {
     const a = myArms[i], sg = i ? 1 : -1; a.up.visible = a.fore.visible = a.el.visible = show; if (!show) continue;
     _sh.set(camera.position.x + sg * 0.22 * c + 0.06 * s, camera.position.y - 0.27, camera.position.z - sg * 0.22 * s + 0.06 * c);
-    poseArm(a, _sh, hands[i].position, sg * c, -sg * s);
+    poseArm(a, _sh, hands[i].position, sg * c, -sg * s, sg);
   }
 }
 const rawCtrl = [renderer.xr.getController(0), renderer.xr.getController(1)];
@@ -1172,9 +1172,11 @@ function simBot(bot, dt, t, enemies, rowing, level) {
     const sh = _bs[i].set(sg * 0.27, -0.32, 0).applyQuaternion(qy).add(_bh);
     // direction de repos ou de rame
     if (rowing && bot.mode === 'idle') {
-      const ph = t * 4.4 + bot.ph * 0;
-      _btip.set(seat.x + sg * 1.2, 0.38 + 0.36 * Math.sin(ph), seat.z + 0.55 * Math.cos(ph));
-      _bhp.set(seat.x + sg * 0.38, seat.y + 1.0, seat.z - 0.1);
+      // vrai geste de rame : le bras reste le long du corps, c'est l'avant-bras qui part de l'avant et tire vers l'arrière
+      const u = (t * 4.4 / 6.2832) % 1, pull = u < 0.6, k = pull ? u / 0.6 : 1 - (u - 0.6) / 0.4, e = k * k * (3 - 2 * k);
+      const phi = 0.4 - e * 2.05;                                   // avant-bras : en avant et un peu levé -> pendu vers l'arrière
+      _bhp.set(sg * 0.1, -0.325 + 0.335 * Math.sin(phi), -0.335 * Math.cos(phi)).applyQuaternion(qy).add(sh);
+      _btip.set(seat.x + sg * 1.25, pull ? 0.05 : 0.05 + 0.6 * Math.sin(Math.PI * (u - 0.6) / 0.4), seat.z - 0.6 + 1.15 * e);
       _bdir.copy(_btip).sub(_bhp).normalize();
     } else {
       _bhp.copy(sh).addScaledVector(UP, -0.05);

@@ -188,13 +188,13 @@ function seg(mesh, a, b) {
   _ad.copy(b).sub(a); const l = Math.max(0.001, _ad.length());
   mesh.position.copy(a); mesh.quaternion.setFromUnitVectors(YAX, _ad.divideScalar(l)); mesh.scale.set(1, l, 1);
 }
-export function poseArm(arm, shoulder, hand, sideX, sideZ) {
+export function poseArm(arm, shoulder, hand, sideX, sideZ, sg = 1) {
   _ad.copy(hand).sub(shoulder); const d = _ad.length();
   if (d >= UPPER + FORE - 0.005 || d < 0.02) _ae.copy(shoulder).addScaledVector(_ad, 0.5);
   else {
     const a = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), h = Math.sqrt(Math.max(0, UPPER * UPPER - a * a));
     _ad.divideScalar(d);
-    _ab.set(sideX * 0.6, -1, sideZ * 0.6); _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
+    _ab.set(sideX * 0.18 - sg * sideZ * 0.5, -1, sideZ * 0.18 + sg * sideX * 0.5); // coude bas, près du corps et un peu en arrière : le bras reste presque fixe _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
     _ae.copy(shoulder).addScaledVector(_ad, a).addScaledVector(_ab, h);
   }
   // orientation anatomique : le biceps et le pli du coude regardent du côté où l'avant-bras se replie
@@ -388,7 +388,7 @@ export class Viking {
     for (let i = 0; i < 2; i++) {
       const sg = i ? 1 : -1;
       _as.set(sg * 0.25, 0.72, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
-      poseArm(this.arms[i], _as, this.hands[i].position, sg * c, -sg * s);
+      poseArm(this.arms[i], _as, this.hands[i].position, sg * c, -sg * s, sg);
     }
   }
   // sans pagaies (jeu de la table) : on ne garde que les poings
