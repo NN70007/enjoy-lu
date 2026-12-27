@@ -89,6 +89,29 @@ function beardGeo() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
   g.normalizeNormals(); return (_beardGeo = g);
 }
+let _furGeo = null;
+function furGeo() { // col de fourrure brune posé sur les épaules : quatre rangs de poils qui retombent vers l'extérieur
+  if (_furGeo) return _furGeo;
+  const pos = [], nor = [], uv = [], col = [], idx = [], p = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Vector3(), d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
+  let seed = 29; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let row = 0; row < 5; row++) for (let i = 0; i < 60; i++) {
+    const a = (i + row * 0.5 + rnd() * 0.5) / 60 * Math.PI * 2, rx = 0.1 + row * 0.03, rz = 0.08 + row * 0.027;
+    p.set(Math.sin(a) * rx, 0.345 - row * 0.022, Math.cos(a) * rz); n.set(Math.sin(a), 0.45, Math.cos(a)).normalize();
+    d0.set(Math.sin(a) * 0.85, 0.05, Math.cos(a) * 0.85).normalize(); d1.set(Math.sin(a) * 0.45, -0.9, Math.cos(a) * 0.45).normalize();
+    const L = 0.085 + rnd() * 0.05, wid = 0.04, base = pos.length / 3, u0 = rnd() * 0.75, br = 0.6 + rnd() * 0.6, SEG = 3; q.copy(p);
+    for (let k = 0; k <= SEG; k++) {
+      const t = k / SEG; d.copy(d0).lerp(d1, t).normalize(); w.crossVectors(d, n).normalize().multiplyScalar(wid * (1 - 0.3 * t) * 0.5);
+      if (k) q.addScaledVector(d, L / SEG);
+      pos.push(q.x - w.x, q.y - w.y, q.z - w.z, q.x + w.x, q.y + w.y, q.z + w.z);
+      for (let s = 0; s < 2; s++) { nor.push(n.x, n.y, n.z); const c = br * (0.55 + 0.6 * t); col.push(c, c, c * 0.96); }
+      uv.push(u0, 1 - t, u0 + 0.25, 1 - t);
+      if (k) { const b0 = base + (k - 1) * 2; idx.push(b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  return (_furGeo = g);
+}
 const HANDMAT = new THREE.MeshStandardMaterial({ color: 0xf2b98f, roughness: 0.62, metalness: 0 });
 export function makeHand(sg) {
   const g = new THREE.Group(), R = sg > 0, mx = R ? -1 : 1;
@@ -362,8 +385,8 @@ export class Viking {
       [mg('torso'), tcc, M4(0, 0, 0, 0, 0, 0, 1, 1, 1.35)],
       [C(0.2, 0.275, 0.26, 20), tcc, M4(0, -0.46, 0.0, 0, 0, 0, 1, 1, 0.85)],
       [S(0.092, 12, 10), tcc, M4(-0.265, 0.2, 0)], [S(0.092, 12, 10), tcc, M4(0.265, 0.2, 0)],
-      // col de fourrure : des touffes, pas un boudin
-      ...Array.from({ length: 18 }, (_, k) => { const a = k / 18 * Math.PI * 2; return [lumpy(S(0.052 + (k % 3) * 0.007, 10, 8), 0.13, 30), fur, M4(Math.sin(a) * 0.17, 0.315 - (k % 2) * 0.02 - Math.abs(Math.sin(a)) * 0.03, Math.cos(a) * 0.15, 0, a, 0, 1.25, 0.8, 1.1)]; }),
+      // col de fourrure : un fond sombre ; les poils sont des mèches texturées (voir furGeo)
+      [new THREE.TorusGeometry(0.15, 0.036, 8, 20), 0x6b5843, M4(0, 0.295, 0.0, Math.PI / 2, 0, 0, 1.15, 0.9, 1)],
       [new THREE.TorusGeometry(0.212, 0.028, 8, 22), LEATHER, M4(0, -0.3, 0.0, Math.PI / 2, 0, 0, 1, 0.9, 1)],
       [lumpy(S(0.05, 10, 8), 0.04, 30), GOLD, M4(0, -0.3, -0.205, 0, 0, 0, 1.1, 1.1, 0.4)],
     ];
@@ -377,6 +400,7 @@ export class Viking {
     this.legs.visible = false; // plus de jambes : les vikings flottent et se déplacent sur les mains
     this.hip = new THREE.Vector3(); this.hipInit = false; this.floorY = 0; this.wob = 0; this.yaw = 0; this.time = Math.random() * 9;
     const bm = new THREE.Mesh(bake(body), VCOL); bm.castShadow = true; t.add(bm);
+    t.add(new THREE.Mesh(furGeo(), beardMat(0xa98f6e)));
     this.neck = new THREE.Mesh(G.neck, M.gore); this.neck.position.y = 0.33; this.neck.visible = false; t.add(this.neck);
     // armure : épaulières, plastron, bouclier dans le dos — chaque pièce saute sous les coups
     const plate = new THREE.Mesh(G.chestPlate, MM); plate.position.set(0, 0, 0);
