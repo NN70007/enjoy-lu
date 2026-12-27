@@ -194,7 +194,9 @@ export function poseArm(arm, shoulder, hand, sideX, sideZ, sg = 1) {
   else {
     const a = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), h = Math.sqrt(Math.max(0, UPPER * UPPER - a * a));
     _ad.divideScalar(d);
-    _ab.set(sideX * 0.18 - sg * sideZ * 0.5, -1, sideZ * 0.18 + sg * sideX * 0.5); // coude bas, près du corps et un peu en arrière : le bras reste presque fixe _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
+    // coude bas et porté vers l'avant : en ramant, le bras reste à peu près à 45 degrés devant le corps
+    _ab.set(sideX * 0.2 + sg * sideZ * 0.75, -1, sideZ * 0.2 - sg * sideX * 0.75);
+    _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
     _ae.copy(shoulder).addScaledVector(_ad, a).addScaledVector(_ab, h);
   }
   // orientation anatomique : le biceps et le pli du coude regardent du côté où l'avant-bras se replie

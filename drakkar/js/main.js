@@ -1174,8 +1174,9 @@ function simBot(bot, dt, t, enemies, rowing, level) {
     if (rowing && bot.mode === 'idle') {
       // vrai geste de rame : le bras reste le long du corps, c'est l'avant-bras qui part de l'avant et tire vers l'arrière
       const u = (t * 4.4 / 6.2832) % 1, pull = u < 0.6, k = pull ? u / 0.6 : 1 - (u - 0.6) / 0.4, e = k * k * (3 - 2 * k);
-      const phi = 0.4 - e * 2.05;                                   // avant-bras : en avant et un peu levé -> pendu vers l'arrière
-      _bhp.set(sg * 0.1, -0.325 + 0.335 * Math.sin(phi), -0.335 * Math.cos(phi)).applyQuaternion(qy).add(sh);
+      // le bras est tenu à 45 degrés vers l'avant ; l'avant-bras part tendu devant, puis se replie et ramène la main vers la hanche
+      const phi = 0.15 - e * 2.3;
+      _bhp.set(sg * 0.1, 0.03 - 0.237 + 0.335 * Math.sin(phi), -0.237 - 0.335 * Math.cos(phi)).applyQuaternion(qy).add(sh); // 0.03 : écart mesuré entre l'épaule du viking et le repère du robot
       _btip.set(seat.x + sg * 1.25, pull ? 0.05 : 0.05 + 0.6 * Math.sin(Math.PI * (u - 0.6) / 0.4), seat.z - 0.6 + 1.15 * e);
       _bdir.copy(_btip).sub(_bhp).normalize();
     } else {
@@ -1201,6 +1202,12 @@ function simBot(bot, dt, t, enemies, rowing, level) {
       _bd.copy(T).sub(sh).normalize();
       _bhp.copy(sh).addScaledVector(_bd, reach);
       const dT = _bd.copy(T).sub(_bhp).normalize();
+      { // pendant le coup, tout le bras travaille : la main recule et monte pour armer, puis part vers la cible
+        let oy, od; if (bot.mode === 'wind') { const w = clamp(bot.tAcc / W, 0, 1); oy = 0.28 * w; od = -0.18 * w; }
+        else if (bot.mode === 'strike') { const s = clamp(bot.tAcc / 0.2, 0, 1); oy = 0.28 - 0.38 * s; od = -0.18 + 0.34 * s; }
+        else { const r = 1 - clamp(bot.tAcc / 0.45, 0, 1); oy = -0.1 * r; od = 0.16 * r; }
+        _bhp.addScaledVector(UP, oy).addScaledVector(dT, od);
+      }
       const idleD = _t3.copy(_bdir);
       const raised = _t1.copy(dT).multiplyScalar(0.25).add(UP).normalize();
       const end = _t2.copy(dT).addScaledVector(UP, -0.55).normalize();
