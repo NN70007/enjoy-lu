@@ -169,7 +169,7 @@ function setEnv(mode) {
 const hands = [new THREE.Object3D(), new THREE.Object3D()];
 const paddles = [makePaddle(), makePaddle()];
 hands.forEach((h, i) => { h.add(paddles[i]); rig.add(h); });
-const myH = hands.map((h, i) => { const g = makeHand(i ? 1 : -1); g.visible = false; h.add(g); return g; }); // les mains ne sont plus dessinées
+const myH = hands.map((h, i) => { const g = makeHand(i ? 1 : -1); h.add(g); return g; }); // une boule au bout de chaque bras
 function fingersStep(dt) {
   for (let i = 0; i < 2; i++) {
     let bits = 7; const gp = S.xr && hc(i).userData.src && hc(i).userData.src.gamepad;
@@ -264,6 +264,7 @@ const S = {
   lastStroke: [-9, -9, -9, -9], lastDmgT: 0, ended: false, voiceOn: true, spectator: false,
 };
 window.__game = { S, rig, camera, hands, scene, fx, renderer, THREE, hc, rawCtrl };
+window.__game.special = (k) => special(k);
 const clock = new THREE.Clock();
 let T = 0;
 
@@ -273,6 +274,44 @@ hallG.add(spot.group);
 const dummy = new Viking({ team: 1, name: 'Ennemi', seed: 3 });
 dummy.root.position.set(0, 0.12, -1.75); dummy.root.rotation.y = Math.PI; spot.group.add(dummy.root);
 const D = { hp: 100, t0: 0, dead: false, armor: 4, helm: true };
+// ---- miroir des pouvoirs : un viking y montre en boucle les trois gestes ; on se place devant, on l'imite, et le pouvoir part
+const MIRROR = { g: new THREE.Group(), k: -1, tex: null, cv: null };
+MIRROR.g.position.set(Math.sin(-150 * Math.PI / 180) * 7.3, 0, -Math.cos(-150 * Math.PI / 180) * 7.3); MIRROR.g.lookAt(0, 0, 0); spot.group.add(MIRROR.g);
+{
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.5), new THREE.MeshStandardMaterial({ color: 0x9fc4e0, metalness: 1, roughness: 0.08 })); glass.position.set(0, 1.35, 0); MIRROR.g.add(glass);
+  const fm = new THREE.MeshStandardMaterial({ color: 0xd9a520, metalness: 0.9, roughness: 0.35 });
+  for (const [w, h, x, y] of [[2.14, 0.12, 0, 2.66], [2.14, 0.12, 0, 0.04], [0.12, 2.74, -1.01, 1.35], [0.12, 2.74, 1.01, 1.35]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), fm); b.position.set(x, y, 0); MIRROR.g.add(b); }
+  MIRROR.cv = document.createElement('canvas'); MIRROR.cv.width = 1024; MIRROR.cv.height = 256; MIRROR.tex = new THREE.CanvasTexture(MIRROR.cv); MIRROR.tex.colorSpace = THREE.SRGBColorSpace;
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshBasicMaterial({ map: MIRROR.tex, transparent: true })); lab.position.set(0, 3.12, 0.02); MIRROR.g.add(lab);
+}
+const mirrorV = new Viking({ team: 3, name: 'Fais comme moi', seed: 11 });
+mirrorV.root.position.set(0, 0.02, 0.45); mirrorV.root.rotation.y = Math.PI; MIRROR.g.add(mirrorV.root);
+const MIRROR_TXT = [['FOUDRE', 'les deux mains en l\'air, puis abats-les'], ['BOULE DE FEU', 'mains jointes devant la poitrine, puis pousse en avant'], ['GÉANT', 'croise les bras, puis écarte-les d\'un coup']];
+function mirrorLabel(k) {
+  const x = MIRROR.cv.getContext('2d'); x.clearRect(0, 0, 1024, 256); x.fillStyle = 'rgba(20,12,4,0.82)'; x.fillRect(0, 0, 1024, 256); x.textAlign = 'center';
+  x.fillStyle = '#ffd76a'; x.font = 'bold 84px system-ui, sans-serif'; x.fillText('MIROIR DES POUVOIRS : ' + MIRROR_TXT[k][0], 512, 96, 990);
+  x.fillStyle = '#ffffff'; x.font = '52px system-ui, sans-serif'; x.fillText(MIRROR_TXT[k][1], 512, 170, 990); x.fillStyle = '#bfe3a0'; x.font = '40px system-ui, sans-serif'; x.fillText('mets-toi devant moi et fais le même geste', 512, 230, 990); MIRROR.tex.needsUpdate = true;
+}
+// positions clés des deux mains pour chaque geste : [main gauche, main droite] en position A (tenue) puis B (déclenchement)
+const MIRROR_POSE = [
+  { A: [[-0.25, 1.98, -0.05], [0.25, 1.98, -0.05]], B: [[-0.28, 0.92, -0.32], [0.28, 0.92, -0.32]], dA: [0, 1, 0.1], dB: [0, -0.2, -1] },
+  { A: [[-0.07, 1.2, -0.26], [0.07, 1.2, -0.26]], B: [[-0.09, 1.25, -0.64], [0.09, 1.25, -0.64]], dA: [0.7, 0.7, 0], dB: [0.7, 0.7, 0] },
+  { A: [[0.16, 1.2, -0.3], [-0.16, 1.2, -0.34]], B: [[-0.78, 1.3, -0.05], [0.78, 1.3, -0.05]], dA: [0.6, 0.8, 0], dB: [0.9, 0.4, 0] },
+];
+const _mq = new THREE.Quaternion(), _mv = new V3();
+function mirrorStep(dt, t) {
+  const cyc = 4.6, k = Math.floor(t / cyc) % 3, u = (t % cyc) / cyc, P0 = MIRROR_POSE[k]; if (k !== MIRROR.k) { MIRROR.k = k; mirrorLabel(k); }
+  const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const wA = u < 0.45 ? sm(u / 0.12) : (u < 0.55 ? 1 - sm((u - 0.45) / 0.1) : 0), wB = u < 0.45 ? 0 : (u < 0.55 ? sm((u - 0.45) / 0.1) : (u < 0.8 ? 1 : 1 - sm((u - 0.8) / 0.2)));
+  const a = [0, 1.5, 0, 0, 0, 0, 1];
+  for (let i = 0; i < 2; i++) { const sg = i ? 1 : -1, r = [sg * 0.33, 1.02, -0.12], A = P0.A[i], B = P0.B[i], w0 = 1 - wA - wB;
+    _mv.set(sg * 0.5 * w0 + sg * P0.dA[0] * wA + sg * P0.dB[0] * wB, 0.85 * w0 + P0.dA[1] * wA + P0.dB[1] * wB, -0.2 * w0 + P0.dA[2] * wA + P0.dB[2] * wB).normalize(); quatFromDir(_mv, _mq);
+    a.push(r[0] * w0 + A[0] * wA + B[0] * wB, r[1] * w0 + A[1] * wA + B[1] * wB, r[2] * w0 + A[2] * wA + B[2] * wB, _mq.x, _mq.y, _mq.z, _mq.w); }
+  a.push(63, 5); mirrorV.setPose(a); mirrorV.update(dt);
+  const fired = u >= 0.52 && MIRROR.u < 0.52; MIRROR.u = u;
+  if (fired) { mirrorV.headPos(_t6); if (k === 2) mirrorV.giantT = 1.3; else fx.sparks(_t6, k ? 14 : 22); }
+}
+function nearMirror() { MIRROR.g.getWorldPosition(_t6); camera.getWorldPosition(_t5); _t6.y = _t5.y; return _t6.distanceTo(_t5) < 3.4; }
 function dummyPose(t) {
   const s = Math.sin(t * 1.3) * 0.03;
   const a = [s, 1.5, 0, 0, 0, 0, 1];
@@ -813,6 +852,14 @@ function holdStep(dt) {
 // ---- attaques spéciales : une combinaison de mouvements des bras, comme dans les jeux de combat
 const SP = { up: 0, upOk: 0, ball: 0, ballOk: 0, cross: 0, crossOk: 0, cd: 0, told: true, glow: null };
 function special(kind) {
+  if (S.mode === 'hall') { // devant le miroir des pouvoirs : on s'entraîne, l'effet part pour de faux
+    if (SP.cd > 0 || !nearMirror()) return false;
+    SP.cd = 2.5; SP.told = true; SP.up = SP.ball = SP.cross = SP.upOk = SP.ballOk = SP.crossOk = 0; pulse(undefined, 1, 300); sfx.powerup();
+    if (kind === 'bolt') { MIRROR.g.getWorldPosition(_t6); _t6.y = 0.4; boltFx(_t6.clone()); setHud([{ t: 'FOUDRE !', size: 120, color: '#bfe0ff' }, { t: 'en partie, elle tombe sur le drakkar ennemi', size: 44 }], 2); }
+    else if (kind === 'hulk') { mini.giantT = 5; if (selfV) selfV.giantT = 5; sfx.ogreDeath(); setHud([{ t: 'GÉANT !', size: 130, color: '#60ff80' }, { t: 'en partie, tu tapes deux fois plus fort', size: 44 }], 2); }
+    else { hands[0].getWorldPosition(_t1); hands[1].getWorldPosition(_t2); _t1.lerp(_t2, 0.5); camera.getWorldDirection(_t3); _t3.y += 0.06; _t3.normalize(); extras.fire(_t1.addScaledVector(_t3, 0.3).clone(), _t3.multiplyScalar(17)); setHud([{ t: 'BOULE DE FEU !', size: 110, color: '#ffb040' }], 1.5); }
+    return true;
+  }
   if (SP.cd > 0 || S.mode !== 'match' || !S.alive || S.gull || S.spectator || !S.st || S.st.phase !== 'match') return false;
   SP.cd = 20; SP.told = false; SP.up = SP.ball = SP.cross = SP.upOk = SP.ballOk = SP.crossOk = 0; pulse(undefined, 1, 350);
   if (kind === 'bolt') { send({ t: 'sp', k: 'bolt', team: enemyOf(S.team) }); setHud([{ t: 'FOUDRE !', size: 120, color: '#bfe0ff' }], 1.2); }
@@ -824,7 +871,8 @@ function specialStep(dt) {
   if (SP.cd > 0) { SP.cd -= dt; if (SP.cd <= 0 && !SP.told && S.mode === 'match') { SP.told = true; sfx.powerup(); pulse(undefined, 0.4, 120); setHud([{ t: 'Pouvoir prêt !', size: 60, color: '#bfe3a0' }], 1.4); } }
   if (!SP.glow) { SP.glow = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); SP.glow.visible = false; scene.add(SP.glow); }
   SP.glow.visible = false;
-  if (!S.xr || SP.cd > 0 || S.mode !== 'match' || !S.alive || S.gull || BOWS.drawing) { SP.up = SP.ball = SP.cross = 0; return; }
+  const canSp = (S.mode === 'match' && S.alive && !S.gull) || (S.mode === 'hall' && nearMirror());
+  if (!S.xr || SP.cd > 0 || !canSp || BOWS.drawing) { SP.up = SP.ball = SP.cross = 0; return; }
   _he.setFromQuaternion(camera.quaternion); const yaw = _he.y, sn = Math.sin(yaw), cs = Math.cos(yaw), hp = camera.position, L = hands[0].position, R = hands[1].position;
   const ly = L.y - hp.y, ry = R.y - hp.y, lf = -((L.x - hp.x) * sn + (L.z - hp.z) * cs), rf = -((R.x - hp.x) * sn + (R.z - hp.z) * cs), lr = (L.x - hp.x) * cs - (L.z - hp.z) * sn, rr = (R.x - hp.x) * cs - (R.z - hp.z) * sn, d = L.distanceTo(R);
   const charge = (key, cond, need) => { if (cond) { SP[key] += dt; if (SP[key] >= need && SP[key] - dt < need) { sfx.magic(); pulse(undefined, 0.6, 120); } if (SP[key] >= need) SP[key + 'Ok'] = 0.9; } else SP[key] = 0; if (SP[key + 'Ok'] > 0) SP[key + 'Ok'] -= dt; };
@@ -880,6 +928,15 @@ function locoStep(dt) {
       headForward(_t1);
       rig.position.x += (_t1.x * -ay + -_t1.z * ax) * 2.4 * dt; rig.position.z += (_t1.z * -ay + _t1.x * ax) * 2.4 * dt; if (!LOCO.stick) extras.note('move'); LOCO.stick = true;
     } else LOCO.stick = false;
+  }
+  const gr = hc(1).userData.src && hc(1).userData.src.gamepad;
+  if (gr && gr.axes.length > 1 && CP.held !== 1) {
+    let tx = gr.axes.length > 3 ? gr.axes[2] : 0; if (Math.abs(tx) < 0.05) tx = gr.axes[0] || 0;
+    if (Math.abs(tx) > 0.6 && !LOCO.turned) {
+      LOCO.turned = true; const da = (tx > 0 ? -1 : 1) * Math.PI / 6, th = rig.rotation.y, hx = camera.position.x, hz = camera.position.z;
+      const wx0 = hx * Math.cos(th) + hz * Math.sin(th), wz0 = -hx * Math.sin(th) + hz * Math.cos(th), wx1 = hx * Math.cos(th + da) + hz * Math.sin(th + da), wz1 = -hx * Math.sin(th + da) + hz * Math.cos(th + da);
+      rig.rotation.y = th + da; rig.position.x += wx0 - wx1; rig.position.z += wz0 - wz1; pulse(1, 0.2, 20);
+    } else if (Math.abs(tx) < 0.3) LOCO.turned = false;
   }
   const r = Math.hypot(rig.position.x, rig.position.z); if (r > 8.7) { rig.position.x *= 8.7 / r; rig.position.z *= 8.7 / r; }
 }
@@ -970,7 +1027,7 @@ function hallStep(dt, t) {
       }
     }
   }
-  dummy.update(dt);
+  dummy.update(dt); mirrorStep(dt, t);
 }
 
 // ---------------------------------------------------------------- partie en mer

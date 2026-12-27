@@ -149,6 +149,13 @@ export function createExtras(ctx) {
       if (!sitter.visible && !held[0] && !held[1]) { CH.respawn -= dt; if (CH.respawn <= 0) { { const r = Math.random(); kind = r < 0.42 ? 0 : (r < 0.68 ? 3 : (r < 0.84 ? 1 : 2)); } sits.forEach((o, i) => { o.visible = i === kind; }); sitter.visible = true; fx.burst(sitter.getWorldPosition(_a), 8, WHITE, 1, 0.02, 0.6, false); } }
       sitter.rotation.z = Math.sin(t * 7) * 0.06; sitter.position.y = 0.69 + Math.abs(Math.sin(t * 3.1)) * 0.012;
       CH.bok -= dt; if (CH.bok <= 0 && sitter.visible) { CH.bok = 5 + Math.random() * 7; if (!kind) sfx.chicken(0.12); }
+      if (sitter.visible) { // un coup de pagaie sur l'objet posé sur son support l'écrase ; pour le prendre, il faut l'attraper à la main
+        const pts = ctx.padPts(); sitter.getWorldPosition(_b);
+        for (let q = 0; q < 6; q++) if (pts[q] && pts[q].distanceTo(_b) < 0.26 && ctx.padSpeed(q > 2 ? 1 : 0) > 1.4) {
+          feathers(_b, kind); if (kind === 3) fx.burst(_b, 40, RED, 3.4, 0.045, 1.4, true); cry(kind, 1.2); buzz(q > 2 ? 1 : 0, [[0.9, 70]]);
+          setHud([{ t: kind === 3 ? 'ÉCRASÉE !' : 'ÉCRASÉ !', size: 80, color: '#ff9a5a' }], 0.9); sitter.visible = false; CH.respawn = 1.6; break;
+        }
+      }
       for (let i = 0; i < 2; i++) {
         hands[i].getWorldPosition(_a);
         if (dt > 0) { _b.copy(_a).sub(hp[i]).divideScalar(dt); if (_b.length() < 30) hv[i].lerp(_b, 0.45); } hp[i].copy(_a);
@@ -169,6 +176,19 @@ export function createExtras(ctx) {
       f.sq -= dt; if (f.sq <= 0) { f.sq = 0.09; if (!f.k) fx.burst(f.m.position, 1, WHITE, 0.5, 0.022, 0.7, false); else if (f.k === 5) fx.burst(f.m.position, 3, [0xff6a10, 0xffc040], 0.8, 0.04, 0.5, false); }
       let done = f.t > 7;
       const p = f.m.position, K = KINDS[f.k];
+      // (0) mon propre objet, lancé en l'air : je peux taper dedans avec la pagaie, comme dans une balle
+      f.bat = (f.bat || 0) - dt;
+      if (!done && f.mine && f.side === ctx.mySide() && f.k < 4 && f.t > 0.22 && f.bat <= 0) {
+        const pts = ctx.padPts(); let hitK = -1; for (let q = 0; q < 6; q++) if (pts[q] && pts[q].distanceTo(p) < 0.32) { hitK = q; break; }
+        if (hitK >= 0) { const hand = hitK > 2 ? 1 : 0, spd = ctx.padSpeed(hand);
+          if (spd > 1.3) {
+            _d.copy(ctx.padVel(hand)).multiplyScalar(1.35); _d.y += 1.2; const sp = Math.max(5, _d.length());
+            let best = null, ba = 0.6; for (const tg of ctx.targets()) { if (tg.side === ctx.mySide()) continue; tg.vk.headPos(_c).sub(p); const dd = _c.length(), ang = Math.acos(Math.max(-1, Math.min(1, _c.dot(_d) / (dd * _d.length() || 1)))); if (ang < ba) { ba = ang; best = tg; } }
+            if (best) { best.vk.headPos(_c); _c.y -= 0.15; ballistic(p, _c, Math.max(sp, 9), f.v); } else f.v.copy(_d);
+            f.pw = Math.min(1.5, Math.max(0.5, spd / 6)); f.bat = 0.35; f.t = 0.23; sfx.wood(); cry(f.k, 1.3); buzz(hand, [[1, 80]]); fx.sparks(p, 8); setHud([{ t: 'BIEN TAPÉ !', size: 80, color: '#ffd76a' }], 0.8);
+            send({ t: 'fx', k: 'chick', h: f.k, w: +f.pw.toFixed(2), team: ctx.myTeam(), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], v: [+f.v.x.toFixed(2), +f.v.y.toFixed(2), +f.v.z.toFixed(2)] });
+          } }
+      }
       // (1) l'objet vient d'un autre camp et arrive sur MOI : c'est moi qui décide (bouclier, pagaie ou figure)
       if (!done && f.t > 0.06 && ctx.amTarget() && f.side !== ctx.mySide()) {
         if (f.k === 4) { // flèche : pas de bouclier au tir à l'arc ; la tête fait bien plus mal que le corps

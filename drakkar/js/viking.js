@@ -16,17 +16,10 @@ const BONE = toon(0xf2ead6), FLESH = new THREE.MeshBasicMaterial({ color: 0x7a0a
 const FG = new THREE.CylinderGeometry(0.0115, 0.0125, 0.05, 6); FG.translate(0, 0.025, 0);
 const FG2 = new THREE.CylinderGeometry(0.01, 0.0115, 0.04, 6); FG2.translate(0, 0.02, 0);
 const PALM = new THREE.BoxGeometry(0.085, 0.032, 0.09);
-export function makeHand(sg) {
-  const g = new THREE.Group(), skin = toon(SKIN);
-  const palm = new THREE.Mesh(PALM, skin); palm.position.set(0, -0.034, 0); g.add(palm);
-  const fingers = [];
-  for (const [x, z, dir] of [[sg * 0.04, 0.005, -sg], [-sg * 0.04, -0.03, sg], [-sg * 0.04, 0.03, sg]]) { // pouce d'un côté, index et majeur de l'autre
-    const p = new THREE.Group(); p.position.set(x, -0.03, z);
-    const a = new THREE.Mesh(FG, skin), q = new THREE.Group(); q.position.y = 0.05; const b = new THREE.Mesh(FG2, skin); q.add(b); p.add(a, q); g.add(p);
-    fingers.push({ p, q, dir, k: 1 });
-  }
-  g.userData.fingers = fingers; g.userData.bits = 7;
-  return g;
+const HANDBALL = new THREE.SphereGeometry(0.055, 12, 9);
+export function makeHand(sg) { // la main est une simple boule : plus de paume ni de doigts
+  const g = new THREE.Group(), m = new THREE.Mesh(HANDBALL, toon(SKIN)); m.position.set(0, -0.015, 0); m.castShadow = true; g.add(m);
+  g.userData.fingers = []; g.userData.bits = 7; return g;
 }
 export function makeBow() {
   const g = new THREE.Group(), parts = [];
@@ -36,7 +29,7 @@ export function makeBow() {
   const str = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 1.26, 4), new THREE.MeshBasicMaterial({ color: 0xf0e8d0 })); str.position.z = -0.02; g.add(str); g.userData.str = str;
   return g;
 }
-export function stepHand(g, dt) { for (let i = 0; i < 3; i++) { const f = g.userData.fingers[i], want = (g.userData.bits >> i) & 1; f.k += (want - f.k) * Math.min(1, dt * 18); f.p.rotation.z = f.dir * (-0.25 + f.k * 1.25); f.q.rotation.z = f.dir * f.k * 1.3; } }
+export function stepHand(g, dt) { if (!g.userData.fingers.length) return; for (let i = 0; i < 3; i++) { const f = g.userData.fingers[i], want = (g.userData.bits >> i) & 1; f.k += (want - f.k) * Math.min(1, dt * 18); f.p.rotation.z = f.dir * (-0.25 + f.k * 1.25); f.q.rotation.z = f.dir * f.k * 1.3; } }
 // Cosmétiques : chapeaux (remplacent le casque) et accessoires de visage
 const Cy = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
 export const HATS = [null,
@@ -253,7 +246,7 @@ export class Viking {
     this.hands = [makePaddle(), makePaddle()];
     this.root.add(this.hands[0], this.hands[1]);
     this.buckler = new THREE.Mesh(G.buckler, shieldMat(team, sd + 1)); this.buckler.position.set(-0.05, 0.02, -0.2); this.buckler.castShadow = true; this.hands[0].add(this.buckler);
-    this.hand3 = this.hands.map((hd, i) => { const h = makeHand(i ? 1 : -1); h.visible = false; hd.add(h); return h; }); // les mains ne sont plus dessinées
+    this.hand3 = this.hands.map((hd, i) => { const h = makeHand(i ? 1 : -1); hd.add(h); return h; }); // une boule au bout de chaque bras
     if (this.noHorns) for (const h of this.horns) h.visible = false;
     this.fists = this.hands.map((hd) => { const f = new THREE.Mesh(G.fist, VCOL); f.visible = false; hd.add(f); return f; });
     this.arms = [makeArm(this.tunicMat), makeArm(this.tunicMat)];
