@@ -69,3 +69,10 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Lecteur : pour la langue d'origine, l'enregistrement remplace la voix du téléphone ; s'il manque ou ne peut pas être lu, le téléphone lit le texte. Dans les autres langues, le téléphone lit la traduction.
 - À vérifier sur de vrais téléphones : lecture sur iPhone d'un enregistrement fait sur Android (WebM), et déclenchement du son par le GPS écran allumé.
 - Pas encore fait : voix clonée du guide dans les autres langues (ElevenLabs), voix professionnelle par arrêt.
+
+## Installation du 27/12/2026
+
+- Feuille Google « Audioguides des guides – Base (privée) » et projet Apps Script « Audioguides des guides – serveur », sur le compte jb@niedercorn.com.
+- Application Web déployée (exécutée sous ce compte, accès « tout le monde »), version 2026-12-27.5 ; son adresse est dans `guide/config.js`.
+- Mise à jour du serveur : coller le nouveau `Code.gs` dans l'éditeur, puis Déployer › Gérer les déploiements › crayon › Nouvelle version (l'adresse ne change pas).
+- Pas encore fait : sauvegarde quotidienne de la feuille et du dossier de photos, publication automatique du script depuis GitHub, clés des fournisseurs.
