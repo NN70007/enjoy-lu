@@ -36,6 +36,59 @@ function cuirass() { // plastron moulé sur le torse humain : la face avant du t
   for (let i = 0; i < n; i++) { pos[i * 3] += N.getX(i) * 0.016; pos[i * 3 + 1] += N.getY(i) * 0.016; pos[i * 3 + 2] += N.getZ(i) * 0.016; }
   tmp.setIndex(idx); tmp.computeVertexNormals(); return tmp;
 }
+// ---- barbe et moustache en mèches : des centaines de petites bandes plantées sur la mâchoire, avec une texture de poils découpée
+let _strandTex = null;
+function strandTex() {
+  if (_strandTex) return _strandTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < 150; i++) { // chaque poil : un trait ondulé, épais à la racine, qui s'efface vers la pointe
+    const x0 = Math.random() * 256, len = 150 + Math.random() * 106, wob = (Math.random() - 0.5) * 16, sh = 150 + Math.random() * 105 | 0, w = 1.6 + Math.random() * 2.2;
+    const g = x.createLinearGradient(0, 0, 0, len); g.addColorStop(0, `rgba(${sh},${sh},${sh},0)`); g.addColorStop(0.09, `rgba(${sh},${sh},${sh},1)`); g.addColorStop(0.7, `rgba(${sh},${sh},${sh},0.95)`); g.addColorStop(1, `rgba(${sh},${sh},${sh},0)`);
+    x.strokeStyle = g; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(x0, -2);
+    x.bezierCurveTo(x0 + wob * 0.3, len * 0.33, x0 + wob, len * 0.66, x0 + wob * 0.6 + (Math.random() - 0.5) * 8, len); x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return (_strandTex = t);
+}
+const _beardMats = {};
+function beardMat(color) { return _beardMats[color] || (_beardMats[color] = new THREE.MeshStandardMaterial({ color, map: strandTex(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0 })); }
+let _beardGeo = null;
+function beardGeo() {
+  if (_beardGeo) return _beardGeo;
+  const src = mhHead(), P = src.attributes.position, N = src.attributes.normal, pos = [], nor = [], uv = [], col = [], idx = [];
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const card = (L, wid, d0v, d1v, dens) => {
+    for (let c = 0; c < dens; c++) {
+      const base = pos.length / 3, u0 = rnd() * 0.75, br = 0.72 + rnd() * 0.4, SEG = 3;
+      q.copy(p).addScaledVector(n, -0.004).add(w.set((rnd() - 0.5) * 0.012, (rnd() - 0.5) * 0.012, (rnd() - 0.5) * 0.012));
+      for (let k = 0; k <= SEG; k++) {
+        const t = k / SEG; d.copy(d0v).lerp(d1v, t).normalize(); w.crossVectors(d, n); if (w.lengthSq() < 1e-6) w.set(1, 0, 0); w.normalize().multiplyScalar(wid * (1 - 0.35 * t) * 0.5);
+        if (k) q.addScaledVector(d, L / SEG * (0.8 + rnd() * 0.4));
+        pos.push(q.x - w.x, q.y - w.y, q.z - w.z, q.x + w.x, q.y + w.y, q.z + w.z);
+        for (let s = 0; s < 2; s++) { nor.push(n.x * 0.8, n.y * 0.8 + 0.25, n.z * 0.8); col.push(br * (0.62 + 0.38 * t), br * (0.62 + 0.38 * t), br * (0.62 + 0.38 * t)); }
+        uv.push(u0, 1 - t, u0 + 0.25, 1 - t);
+        if (k) { const a = base + (k - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+    }
+  };
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
+    const ax = Math.abs(p.x), sx = p.x < 0 ? -1 : 1;
+    if (p.z > 0.03 || n.z > 0.5) continue;
+    if (p.y < -0.085 && p.y > -0.112 && ax < 0.075 && p.z < -0.19) {            // moustache : les poils partent sur les côtés et retombent
+      d0.set(sx * 0.9, -0.25, -0.2).normalize(); d1.set(sx * 0.7, -0.75, 0).normalize(); card(0.075, 0.022, d0, d1, 2); continue;
+    }
+    const chin = p.y < -0.127 && ax < 0.085, jaw = p.y < -0.105 && ax >= 0.045, cheek = p.y < -0.05 && ax > 0.085, burn = p.y < 0.01 && ax > 0.125;
+    if (!(chin || jaw || cheek || burn)) continue;
+    if (p.y > -0.127 && ax < 0.045) continue;                                     // on laisse les lèvres visibles
+    const L = chin ? 0.17 + rnd() * 0.07 : (jaw ? 0.11 + rnd() * 0.05 : (cheek ? 0.06 + rnd() * 0.03 : 0.035));
+    d0.copy(n).multiplyScalar(0.55).addScaledVector(down, 0.55).normalize(); d1.copy(down).addScaledVector(n, 0.08).normalize(); d1.z -= chin ? 0.12 : 0.03;
+    card(L, 0.024, d0, d1, chin ? 2 : 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  g.normalizeNormals(); return (_beardGeo = g);
+}
 const HANDMAT = new THREE.MeshStandardMaterial({ color: 0xf2b98f, roughness: 0.62, metalness: 0 });
 export function makeHand(sg) {
   const g = new THREE.Group(), R = sg > 0, mx = R ? -1 : 1;
@@ -265,15 +318,13 @@ export class Viking {
       // bouche : intérieur sombre arrondi, lèvre du bas
       [S(0.07, 12, 8), 0x2a0808, M4(0, -0.128, -0.162, 0, 0, 0, 1, 0.5, 0.36)],
       [S(0.05, 10, 8), 0xc4505a, M4(0, -0.158, -0.168, 0, 0, 0, 1.25, 0.4, 0.6)],
-      // barbe : une masse irrégulière et des mèches qui pendent, deux tresses à anneaux d'or
-      [lumpy(S(0.19, 18, 14), 0.05, 20), hs, M4(0, -0.25, -0.055, 0, 0, 0, 1.03, 1.14, 0.84)],
-      ...[-0.13, -0.085, -0.04, 0, 0.045, 0.09, 0.13].map((x, k) => [lumpy(S(0.06 + (k % 3) * 0.008, 10, 8), 0.09, 24), hs, M4(x, -0.4 - ((k * 5) % 3) * 0.025, -0.085 + Math.abs(x) * 0.3, 0, 0, -x * 0.9, 0.85, 2.0 + ((k * 7) % 4) * 0.25, 0.75)]),
-      [C(0.034, 0.024, 0.2, 8), hs, M4(-0.11, -0.46, -0.11, 0, 0, 0.12)], [C(0.034, 0.024, 0.2, 8), hs, M4(0.11, -0.46, -0.11, 0, 0, -0.12)],
-      [S(0.034, 8, 6), GOLD, M4(-0.122, -0.565, -0.11)], [S(0.034, 8, 6), GOLD, M4(0.122, -0.565, -0.11)],
-      // moustache en deux masses effilées
-      ...[-1, 1].flatMap(s => [[lumpy(S(0.045, 10, 8), 0.08, 30), hs, M4(s * 0.05, -0.088, -0.205, 0, 0, s * 0.25, 1.5, 0.8, 0.8)], [lumpy(S(0.036, 10, 8), 0.08, 30), hs, M4(s * 0.125, -0.112, -0.188, 0, 0, s * -1.2, 0.8, 2.3, 0.75)]]),
+      // barbe : un fond sombre et compact sous le menton ; les poils eux-mêmes sont des mèches texturées (voir beardGeo), deux tresses à anneaux d'or
+      [lumpy(S(0.1, 14, 10), 0.05, 20), hd, M4(0, -0.215, -0.1, 0, 0, 0, 1.0, 1.15, 0.78)],
+      [C(0.022, 0.014, 0.16, 8), hs, M4(-0.045, -0.4, -0.15, 0, 0, 0.06)], [C(0.022, 0.014, 0.16, 8), hs, M4(0.045, -0.4, -0.15, 0, 0, -0.06)],
+      [S(0.022, 8, 6), GOLD, M4(-0.05, -0.485, -0.15)], [S(0.022, 8, 6), GOLD, M4(0.05, -0.485, -0.15)],
     ];
     const hm = new THREE.Mesh(bake(parts), VCOL); hm.castShadow = true; h.add(hm);
+    h.add(new THREE.Mesh(beardGeo(), beardMat(hair)));
     this.eyes = []; this.sockets = []; this.rings = [];
     this.eyeGeo = G.eye(IRIS[sd % IRIS.length]);
     for (const s of [-1, 1]) {
