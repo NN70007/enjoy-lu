@@ -849,6 +849,13 @@ function boltFx(pos) {
 }
 // ---- se déplacer dans la salle : sur les mains (on pose une main par terre et on pousse), ou au stick gauche
 const LOCO = { v: new V3(), prev: [new V3(), new V3()], had: [false, false], pushing: false };
+// direction du regard à plat, lue directement sur la pose du casque de cette image (et non sur la caméra de l'image précédente)
+function headForward(out) {
+  const xc = renderer.xr.isPresenting ? renderer.xr.getCamera() : null, c0 = xc && xc.cameras && xc.cameras[0];
+  if (c0) { const e = c0.matrix.elements, lx = -e[8], lz = -e[10], cy = Math.cos(rig.rotation.y), sy = Math.sin(rig.rotation.y); out.set(lx * cy + lz * sy, 0, -lx * sy + lz * cy); }
+  else { camera.getWorldDirection(out); out.y = 0; }
+  if (out.lengthSq() < 1e-6) out.set(0, 0, -1); return out.normalize();
+}
 function locoStep(dt) {
   if (S.mode !== 'hall' || !S.xr || dt <= 0 || S.spec) { LOCO.had[0] = LOCO.had[1] = false; LOCO.v.set(0, 0, 0); return; }
   let pushed = false; const cy = Math.cos(rig.rotation.y), sy = Math.sin(rig.rotation.y);
@@ -865,7 +872,15 @@ function locoStep(dt) {
   if (LOCO.v.length() > 8) LOCO.v.setLength(8);
   if (!pushed) { LOCO.v.y -= 9.8 * dt; rig.position.addScaledVector(LOCO.v, dt); if (rig.position.y <= 0) { rig.position.y = 0; LOCO.v.y = 0; const k = Math.exp(-5 * dt); LOCO.v.x *= k; LOCO.v.z *= k; } }
   const gp = hc(0).userData.src && hc(0).userData.src.gamepad;
-  if (gp && gp.axes.length > 3 && CP.held !== 0) { const ax = gp.axes[2], ay = gp.axes[3]; if (Math.hypot(ax, ay) > 0.25) { camera.getWorldDirection(_t1); _t1.y = 0; _t1.normalize(); rig.position.x += (_t1.x * -ay + -_t1.z * ax) * 2.4 * dt; rig.position.z += (_t1.z * -ay + _t1.x * ax) * 2.4 * dt; } }
+  if (gp && gp.axes.length > 1 && CP.held !== 0) {
+    // stick gauche : on avance là où la tête regarde (et de côté par rapport à elle), quelle que soit l'orientation du corps
+    let ax = gp.axes.length > 3 ? gp.axes[2] : 0, ay = gp.axes.length > 3 ? gp.axes[3] : 0;
+    if (Math.hypot(ax, ay) < 0.05) { ax = gp.axes[0] || 0; ay = gp.axes[1] || 0; } // certaines manettes rangent le stick dans les deux premiers axes
+    if (Math.hypot(ax, ay) > 0.25) {
+      headForward(_t1);
+      rig.position.x += (_t1.x * -ay + -_t1.z * ax) * 2.4 * dt; rig.position.z += (_t1.z * -ay + _t1.x * ax) * 2.4 * dt; if (!LOCO.stick) extras.note('move'); LOCO.stick = true;
+    } else LOCO.stick = false;
+  }
   const r = Math.hypot(rig.position.x, rig.position.z); if (r > 8.7) { rig.position.x *= 8.7 / r; rig.position.z *= 8.7 / r; }
 }
 // coup paré par un bouclier : étincelles, bruit de métal, grosse vibration
