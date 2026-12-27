@@ -173,7 +173,7 @@ function fingersStep(dt) {
   for (let i = 0; i < 2; i++) {
     let bits = 7; const gp = S.xr && hc(i).userData.src && hc(i).userData.src.gamepad;
     if (gp) { const b = gp.buttons, on = (k) => !!(b[k] && (b[k].pressed || b[k].touched)); bits = (on(3) || on(4) || on(5) ? 1 : 0) | (b[0] && b[0].value > 0.25 ? 2 : 0) | (b[1] && b[1].value > 0.25 ? 4 : 0); } // pouce : X/Y/A/B ou le stick ; index : gâchette ; majeur : gâchette latérale
-    myH[i].userData.bits = bits; stepHand(myH[i], dt);
+    myH[i].userData.bits = bits; myH[i].userData.eff = HOLD[i] ? 0 : null; stepHand(myH[i], dt);
   }
 }
 const myShield = new THREE.Mesh((() => { const g = new THREE.CylinderGeometry(0.26, 0.26, 0.035, 18); g.rotateZ(Math.PI / 2); return g; })(), new THREE.MeshStandardMaterial({ map: shieldTex(0, 5), roughness: 0.7 }));

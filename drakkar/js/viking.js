@@ -60,7 +60,7 @@ export function makeBow() {
 }
 export function stepHand(g, dt) { // bit à 1 = doigt tendu ; à 0 = doigt replié vers la paume
   const F = g.userData.fingers, sg = g.userData.sg;
-  for (let i = 0; i < 3; i++) { const want = (g.userData.bits >> i) & 1; F[i].k += (want - F[i].k) * Math.min(1, dt * 18); }
+  for (let i = 0; i < 3; i++) { const want = ((g.userData.eff != null ? g.userData.eff : g.userData.bits) >> i) & 1; F[i].k += (want - F[i].k) * Math.min(1, dt * 18); }
   for (const f of g.userData.all) { const c = 1 - F[f.c].k; f.p.rotation.z = -sg * c * (f.thumb ? 0.45 : 1.15); f.q.rotation.z = -sg * c * (f.thumb ? 0.7 : 1.35); }
 }
 // Cosmétiques : chapeaux (remplacent le casque) et accessoires de visage
@@ -175,7 +175,7 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler(
 export function quatFromDir(dir, out) { return (out || new THREE.Quaternion()).setFromUnitVectors(FWD, dir); }
 
 // ---- bras : épaule -> coude -> main (deux segments, le coude plie vers le bas et l'extérieur)
-const UPPER = 0.31, FORE = 0.31, YAX = new THREE.Vector3(0, 1, 0);
+const UPPER = 0.335, FORE = 0.335, YAX = new THREE.Vector3(0, 1, 0);
 const _as = new THREE.Vector3(), _ae = new THREE.Vector3(), _ad = new THREE.Vector3(), _ab = new THREE.Vector3();
 const _rq = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1);
 const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _e2 = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -197,7 +197,18 @@ export function poseArm(arm, shoulder, hand, sideX, sideZ) {
     _ab.set(sideX * 0.6, -1, sideZ * 0.6); _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
     _ae.copy(shoulder).addScaledVector(_ad, a).addScaledVector(_ab, h);
   }
-  seg(arm.up, shoulder, _ae); seg(arm.fore, _ae, hand);
+  // orientation anatomique : le biceps et le pli du coude regardent du côté où l'avant-bras se replie
+  _hu.copy(_ae).sub(shoulder); _hf.copy(hand).sub(_ae); _hn.crossVectors(_hu, _hf);
+  if (!arm.h) arm.h = new THREE.Vector3(sideZ, 0, -sideX);
+  if (_hn.lengthSq() > 1e-6) { _hn.normalize(); if (_hn.dot(arm.h) < -0.2 && d > UPPER + FORE - 0.06) _hn.negate(); arm.h.lerp(_hn, 0.3).normalize(); } // bras presque tendu : on garde l'axe précédent
+  segH(arm.up, shoulder, _ae, arm.h, UPPER); segH(arm.fore, _ae, hand, arm.h, FORE);
+}
+const _hu = new THREE.Vector3(), _hf = new THREE.Vector3(), _hn = new THREE.Vector3(), _bx = new THREE.Vector3(), _bz = new THREE.Vector3(), _bm = new THREE.Matrix4();
+function segH(mesh, a, b, h, rest) {
+  _ad.copy(b).sub(a); const l = Math.max(0.001, _ad.length()); _ad.divideScalar(l);
+  _bz.crossVectors(h, _ad); if (_bz.lengthSq() < 1e-6) return seg(mesh, a, b); _bz.normalize(); _bx.crossVectors(_ad, _bz);
+  _bm.makeBasis(_bx, _ad, _bz); mesh.quaternion.setFromRotationMatrix(_bm); mesh.position.copy(a);
+  const k = l / rest, thin = k > 1 ? 1 / Math.sqrt(k) : 1; mesh.scale.set(thin, l, thin); // un bras étiré s'affine au lieu de gonfler
 }
 
 export function makePaddle() {
@@ -293,12 +304,12 @@ export class Viking {
     const tcc = cloth(tc), fur = strands(0xd9cbab, 0.16);
     const body = [
       [mg('torso'), tcc, M4(0, 0, 0, 0, 0, 0, 1, 1, 1.35)],
-      [C(0.255, 0.3, 0.24, 20), tcc, M4(0, -0.47, 0.0, 0, 0, 0, 1, 1, 0.8)],
+      [C(0.2, 0.275, 0.26, 20), tcc, M4(0, -0.46, 0.0, 0, 0, 0, 1, 1, 0.85)],
       [S(0.092, 12, 10), tcc, M4(-0.265, 0.2, 0)], [S(0.092, 12, 10), tcc, M4(0.265, 0.2, 0)],
       // col de fourrure : des touffes, pas un boudin
       ...Array.from({ length: 18 }, (_, k) => { const a = k / 18 * Math.PI * 2; return [lumpy(S(0.052 + (k % 3) * 0.007, 10, 8), 0.13, 30), fur, M4(Math.sin(a) * 0.17, 0.315 - (k % 2) * 0.02 - Math.abs(Math.sin(a)) * 0.03, Math.cos(a) * 0.15, 0, a, 0, 1.25, 0.8, 1.1)]; }),
-      [new THREE.TorusGeometry(0.272, 0.03, 8, 22), LEATHER, M4(0, -0.3, 0.0, Math.PI / 2, 0, 0, 1, 0.86, 1)],
-      [lumpy(S(0.05, 10, 8), 0.04, 30), GOLD, M4(0, -0.3, -0.262, 0, 0, 0, 1.1, 1.1, 0.4)],
+      [new THREE.TorusGeometry(0.212, 0.028, 8, 22), LEATHER, M4(0, -0.3, 0.0, Math.PI / 2, 0, 0, 1, 0.9, 1)],
+      [lumpy(S(0.05, 10, 8), 0.04, 30), GOLD, M4(0, -0.3, -0.205, 0, 0, 0, 1.1, 1.1, 0.4)],
     ];
 
     this.legs = new THREE.Mesh(bake([
@@ -415,7 +426,7 @@ export class Viking {
       const k = this.giantK; this.head.scale.setScalar(k * HS); this.torso.scale.setScalar(k); this.hands[0].scale.setScalar(k); this.hands[1].scale.setScalar(k);
       if (!this.aura) { this.aura = new THREE.Mesh(S(0.62, 14, 10), new THREE.MeshBasicMaterial({ color: 0x40ff60, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); this.chest.add(this.aura); }
       this.aura.visible = this.giantT > 0; this.aura.scale.setScalar(1 + Math.sin(this.time * 9) * 0.06);
-    } stepHand(this.hand3[0], dt); stepHand(this.hand3[1], dt);
+    } for (let i = 0; i < 2; i++) { const hh = this.hand3[i], c = this.hands[i].children; hh.userData.eff = (c[0] && c[0].visible) ? 0 : null; stepHand(hh, dt); } // la main se referme sur ce qu'elle tient
     this._torso(dt);
     for (const b of this.bumps) if (b.visible) { const s = b.scale.x + (b.userData.s - b.scale.x) * Math.min(1, dt * 10); b.scale.setScalar(s); }
   }
