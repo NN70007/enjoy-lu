@@ -81,3 +81,12 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 
 - Les pages ne doivent pas porter `referrer: no-referrer` : OpenStreetMap refuse les fonds de carte demandés sans provenance (image « Access blocked »). La consigne est `strict-origin-when-cross-origin` : seul le nom du site est transmis, jamais l'adresse complète de la page.
 - Les essais automatiques remplacent les fonds de carte par une image vide : ce défaut ne se voit qu'en ligne.
+
+## Page publique du guide (ajout du 27/12/2026)
+
+- Adresse : `enjoy.lu/g/?g=<adresse>` ; l'adresse est tirée du nom du guide la première fois qu'il affiche sa page, puis ne change plus.
+- Réglage dans « Mes tours », carte « Ma page publique » : photo, présentation (600 caractères), case « Afficher ma page publique », lien à copier.
+- La page montre le nom, la photo, la présentation et les tours publiés (titre, ville, nombre d'arrêts, langues). Jamais l'adresse e-mail ni le contenu des tours ; chaque tour reste protégé par son code. Page masquée = plus rien de public.
+- Le portrait est rangé comme les photos (feuille `Medias`, type `portrait`).
+- Serveur 2026-12-27.6 : la feuille `Guides` gagne quatre colonnes (`page`, `bio`, `photo`, `visible`) ; relancer `installer` remet les titres à jour.
+- Pas encore fait : présentation en plusieurs langues, choix des tours à montrer, prix et achat depuis la page.

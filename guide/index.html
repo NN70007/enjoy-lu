@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261227a"></script>
-<script src="lib/ecrans.js?v=20261227a"></script>
+<script src="lib/ecrans-langues.js?v=20261227b"></script>
+<script src="lib/ecrans.js?v=20261227b"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -101,6 +101,22 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <div class="carte">
       <label for="nomGuide">Votre nom, tel que vos clients le verront<input type="text" id="nomGuide" maxlength="80" placeholder="Prénom Nom"></label>
       <div class="msg bon" id="mNom"></div>
+    </div>
+    <div class="carte" id="maPage">
+      <h2>Ma page publique</h2>
+      <p class="petit">Elle montre votre nom, votre photo, votre présentation et vos tours publiés. Chaque tour reste protégé par son code.</p>
+      <div class="rang">
+        <img id="pgPhoto" alt="" style="width:72px;height:72px;border-radius:999px;object-fit:cover;background:var(--ligne);flex:none">
+        <div class="etire" style="display:flex;flex-direction:column;gap:8px"><button type="button" id="pgChoisir">Choisir ma photo</button><button type="button" class="danger" id="pgRetirer" hidden>Retirer ma photo</button></div>
+        <input type="file" id="pgFichier" accept="image/*" hidden>
+      </div>
+      <label for="pgBio">Présentation<textarea id="pgBio" rows="4" style="font-weight:400" maxlength="600" placeholder="Présentez-vous en quelques lignes : qui vous êtes, ce que vous aimez faire découvrir."></textarea></label>
+      <label for="pgVisible" style="flex-direction:row;align-items:center;gap:12px"><input type="checkbox" id="pgVisible"><span>Afficher ma page publique</span></label>
+      <div id="pgLien" hidden style="display:flex;flex-direction:column;gap:10px">
+        <div class="lien" id="pgAdresse" translate="no"></div>
+        <div class="rang"><button type="button" class="etire" id="pgCopier">Copier le lien</button><a class="btn etire" id="pgVoir" target="_blank" rel="noopener">Voir ma page</a></div>
+      </div>
+      <div class="msg bon" id="pgMsg" role="status"></div>
     </div>
     <div class="carte"><label for="lEcrans2">Langue de mes écrans<select id="lEcrans2" class="lEcrans" translate="no"></select></label></div>
     <a class="btn" id="lAdmin" href="admin.html" style="display:none">Administration</a>
@@ -275,8 +291,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261227a"></script>
-<script src="lib/qrcode.js?v=20261227a"></script>
+<script src="config.js?v=20261227b"></script>
+<script src="lib/qrcode.js?v=20261227b"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -340,7 +356,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     const r = await api('tours_lister');
     if (!r.ok) { if (r.erreur !== 'session') { montrer('vConnexion'); $('mEmail').textContent = r.message; } return; }
     guide = r.guide; tours = r.tours; quota = r.quota;
-    $('nomGuide').value = guide.nom || '';
+    $('nomGuide').value = guide.nom || ''; majPage(true);
     $('lAdmin').style.display = guide.admin ? '' : 'none';
     const l = $('lTours'); l.textContent = '';
     if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
@@ -790,6 +806,35 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   $('bEnvoyerGroupe').onclick = () => envoyer(codeGroupe);
   $('bFermerCode').onclick = async () => { await api('code_annuler', { code: codeGroupe.code }); ouvrirPartage(); };
   $('bRetourEd2').onclick = () => ouvrirEditeur();
+
+  /* ---------- ma page publique ---------- */
+  let tBio = null, photoPage = '';
+  const adressePage = () => new URL('../g/?g=' + guide.page, location.href).href;
+  function majPage(tout) {
+    if (tout) { $('pgBio').value = guide.bio || ''; $('pgMsg').textContent = ''; }
+    $('pgVisible').checked = !!guide.visible;
+    $('pgLien').hidden = !(guide.visible && guide.page);
+    if (guide.page) { $('pgAdresse').textContent = adressePage().replace(/^https?:\/\//, ''); $('pgVoir').href = adressePage(); }
+    $('pgChoisir').textContent = guide.photo ? 'Changer ma photo' : 'Choisir ma photo'; $('pgRetirer').hidden = !guide.photo;
+    if (guide.photo !== photoPage) {
+      photoPage = guide.photo; $('pgPhoto').removeAttribute('src');
+      if (guide.photo) vignette(guide.photo).then((u) => { if (u && photoPage === guide.photo) $('pgPhoto').src = u; });
+    }
+  }
+  const dirPage = (r, bon) => { $('pgMsg').className = r.ok ? 'msg bon' : 'msg'; $('pgMsg').textContent = r.ok ? bon : r.message; if (r.ok) guide = r.guide; majPage(); };
+  $('pgBio').addEventListener('input', () => { clearTimeout(tBio); $('pgMsg').textContent = ''; tBio = setTimeout(async () => dirPage(await api('page_enregistrer', { bio: $('pgBio').value }), 'Présentation enregistrée.'), 800); });
+  $('pgVisible').addEventListener('change', async () => { const v = $('pgVisible').checked; dirPage(await api('page_enregistrer', { visible: v, bio: $('pgBio').value }), v ? 'Votre page est en ligne.' : 'Votre page n\'est plus affichée.'); });
+  $('pgChoisir').onclick = () => $('pgFichier').click();
+  $('pgFichier').addEventListener('change', async () => {
+    const f = ($('pgFichier').files || [])[0]; $('pgFichier').value = ''; if (!f) return;
+    $('pgMsg').className = 'msg bon'; $('pgMsg').textContent = 'Envoi de la photo…';
+    let image; try { image = await alleger(f); } catch (e) { $('pgMsg').className = 'msg'; $('pgMsg').textContent = 'Cette photo n\'a pas pu être lue.'; return; }
+    const r = await api('page_photo', { image: image });
+    if (r.ok) vignettes[r.guide.photo] = 'data:image/jpeg;base64,' + image;
+    dirPage(r, 'Photo enregistrée.');
+  });
+  $('pgRetirer').onclick = async () => dirPage(await api('page_photo', { image: '' }), 'Photo retirée.');
+  $('pgCopier').onclick = async () => { try { await navigator.clipboard.writeText(adressePage()); $('pgMsg').className = 'msg bon'; $('pgMsg').textContent = 'Lien copié'; } catch (e) { $('pgMsg').className = 'msg'; $('pgMsg').textContent = adressePage(); } };
 
   /* ---------- langue des écrans ---------- */
   document.querySelectorAll('select.lEcrans').forEach((sel) => {

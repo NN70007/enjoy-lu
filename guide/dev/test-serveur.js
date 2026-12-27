@@ -227,6 +227,47 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('tour_lire', { jeton: a, id }).tour.arrets[0].son === '', 'l\'arrêt revient à la voix du téléphone');
 }
 
+/* --- page publique du guide --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu'), b = connecter(s, 'b@exemple.lu');
+  const jpeg = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(n, 7)]).toString('base64');
+  ok(s.appel('page_enregistrer', { bio: 'x' }).erreur === 'session', 'page : connexion obligatoire');
+  ok(s.appel('page_enregistrer', { jeton: a, visible: true }).erreur === 'nom', 'pas de page publique sans nom');
+  s.appel('profil', { jeton: a, nom: 'Claire Éxemple-Müller' }); s.appel('profil', { jeton: b, nom: 'Claire Exemple Muller' });
+  let r = s.appel('page_enregistrer', { jeton: a, bio: '=Guide à Luxembourg\ndepuis 2010', visible: true });
+  ok(r.ok && r.guide.page === 'claire-exemple-muller' && r.guide.visible === true && r.guide.bio === 'Guide à Luxembourg\ndepuis 2010', 'adresse tirée du nom, présentation nettoyée');
+  ok(s.appel('page_enregistrer', { jeton: b, visible: true }).guide.page === 'claire-exemple-muller-2', 'deux guides du même nom : adresses différentes');
+  s.appel('profil', { jeton: a, nom: 'Autre Nom' });
+  ok(s.appel('page_enregistrer', { jeton: a, bio: 'Nouvelle présentation' }).guide.page === 'claire-exemple-muller', 'l\'adresse ne change plus ensuite');
+  const pub = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple({ titre: 'Tour public', publie: true, langues: ['en'] }) }).id;
+  const cache = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple({ titre: 'Brouillon secret' }) }).id;
+  s.appel('tour_enregistrer', { jeton: b, tour: tourExemple({ titre: 'Tour de B', publie: true }) });
+  r = s.appel('guide_page', { page: 'claire-exemple-muller' });
+  ok(r.ok && r.nom === 'Autre Nom' && r.bio === 'Nouvelle présentation' && r.photo === false, 'page lue sans connexion');
+  ok(r.tours.length === 1 && r.tours[0].id === pub && r.tours[0].arrets === 2 && r.tours[0].langues.join() === 'fr' && !JSON.stringify(r).includes('exemple.lu') && !JSON.stringify(r).includes('Voici'), 'seuls les tours publiés de ce guide, sans adresse e-mail ni texte des arrêts');
+  ok(s.appel('guide_page', { page: 'inconnu' }).erreur === 'introuvable' && s.appel('guide_page', { page: '../x' }).erreur === 'introuvable' && s.appel('guide_page', {}).erreur === 'introuvable', 'adresse inconnue ou piégée refusée');
+  ok(s.appel('page_photo', { jeton: a, image: Buffer.from('<svg onload=alert(1)>'.repeat(20)).toString('base64') }).erreur === 'photo', 'portrait : seule une photo JPEG passe');
+  const p1 = s.appel('page_photo', { jeton: a, image: jpeg(4000) }).guide.photo;
+  ok(/^[a-z0-9]{12}$/.test(p1) && Buffer.from(s.appel('guide_photo', { page: 'claire-exemple-muller' }).image, 'base64').length === 4004 && s.appel('guide_page', { page: 'claire-exemple-muller' }).photo === true, 'portrait déposé et visible sur la page');
+  const p2 = s.appel('page_photo', { jeton: a, image: jpeg(5000) }).guide.photo;
+  ok(p2 !== p1 && Object.values(s.fichiers).filter((f) => f.corbeille).length === 1 && s.feuilles.Medias._lignes.length === 2, 'nouveau portrait : l\'ancien part à la corbeille');
+  ok(s.appel('photo_lire', { jeton: a, id: p2 }).ok && s.appel('photo_lire', { jeton: b, id: p2 }).erreur === 'introuvable', 'le guide relit son portrait dans son espace');
+  const code = s.appel('code_creer', { jeton: a, tour: pub }).code.code; s.appel('tour_ouvrir', { tour: pub, code, appareil: 'tel-00000001' });
+  ok(s.appel('photo_lire', { tour: pub, code, appareil: 'tel-00000001', id: p2 }).erreur === 'introuvable', 'le portrait n\'est pas servi comme photo de tour');
+  const t = s.appel('tour_lire', { jeton: a, id: pub }).tour; t.arrets[0].photos = [p2]; t.publie = true; s.appel('tour_enregistrer', { jeton: a, tour: t });
+  ok(s.appel('tour_lire', { jeton: a, id: pub }).tour.arrets[0].photos.length === 0 && s.appel('tour_lire', { jeton: a, id: pub }).photos.prises === 0, 'le portrait ne compte pas dans les photos d\'un tour');
+  ok(s.appel('page_enregistrer', { jeton: a, visible: false }).guide.visible === false && s.appel('guide_page', { page: 'claire-exemple-muller' }).erreur === 'introuvable' && s.appel('guide_photo', { page: 'claire-exemple-muller' }).erreur === 'introuvable', 'page masquée : plus rien de public, portrait compris');
+  ok(s.appel('tour_info', { tour: pub }).ok, 'page masquée : le tour reste ouvrable par son lien');
+  s.appel('page_enregistrer', { jeton: a, visible: true });
+  ok(s.appel('page_photo', { jeton: a, image: '' }).guide.photo === '' && s.appel('guide_photo', { page: 'claire-exemple-muller' }).erreur === 'introuvable', 'portrait retiré');
+  /* feuille créée avant cette version : les colonnes manquantes se lisent vides, les titres se remettent à jour */
+  const v = charger(); const va = connecter(v, 'v@exemple.lu');
+  v.feuilles.Guides._lignes.forEach((l) => { l.length = 4; });
+  ok(v.appel('tours_lister', { jeton: va }).guide.visible === false && v.appel('page_enregistrer', { jeton: va, bio: 'Bonjour' }).guide.bio === 'Bonjour', 'ancienne feuille : compte lu puis complété');
+  v.ctx.installer();
+  ok(v.feuilles.Guides._lignes[0].join() === 'email,nom,cree,offre,page,bio,photo,visible' && v.feuilles.Guides._lignes[1][0] === 'v@exemple.lu', 'installer : titres de colonnes à jour, données intactes');
+}
+
 /* --- administration : choix du fournisseur de voix --- */
 {
   const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';
