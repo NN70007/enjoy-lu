@@ -30,3 +30,11 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Clés, uniquement dans les propriétés du script : `CLE_GOOGLE_TTS` ; `CLE_AZURE_TTS` et `REGION_AZURE_TTS` ; `CLE_ELEVENLABS`. Facultatif : `VOIX_GOOGLE` (nom de voix, « Aoede » par défaut), `VOIX_ELEVENLABS` (identifiant de voix).
 - Essai local : `node guide/dev/serveur-local.js`, se connecter avec `admin@exemple.lu` ; les fournisseurs sont simulés par un bip.
 - Pas encore fait : création du son d'un arrêt par le guide (crédits, stockage du fichier), essai avec de vraies clés.
+
+## Langues d'un tour (ajout du 27/12/2026, pas encore en ligne)
+
+- Un tour a une langue d'origine (`langue`) et jusqu'à 8 langues ajoutées (`langues`). Les traductions sont rangées avec chaque arrêt (`a.t.en = { nom, texte, h }`) et, pour le titre et les mots d'accueil et de fin, dans `t.en`.
+- Pour l'instant le guide écrit ses traductions à la main (écrans « Langues » et traduction). La traduction automatique viendra remplir les mêmes champs.
+- Une langue n'est proposée aux visiteurs que si tous les textes sont traduits. Si le texte d'origine change ensuite, l'écran signale « à mettre à jour ».
+- Le visiteur choisit sa langue à l'ouverture ; le bouton de langue du lecteur permet d'en changer.
+- Pas encore fait : les boutons et messages du lecteur et de l'espace guide restent en français.

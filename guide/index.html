@@ -60,6 +60,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 .codel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--fond);border-radius:10px}
 .codel b{font-size:17px;letter-spacing:2px}
 .bas{margin-top:auto}
+[hidden]{display:none!important}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 </head>
@@ -123,12 +124,13 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   <div class="pad">
     <div id="lArrets" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="rang"><span class="petit etire" id="eSauve">Enregistré automatiquement</span><span class="petit" id="eDist"></span></div>
+    <button id="bLangues" style="justify-content:space-between"><span>Langues proposées aux visiteurs</span><span class="petit" id="nLangues"></span></button>
     <details class="carte">
       <summary style="font-weight:600;min-height:28px;cursor:pointer">Réglages du tour</summary>
       <label for="tTitre">Titre<input type="text" id="tTitre" maxlength="120"></label>
       <label for="tVille">Ville<input type="text" id="tVille" maxlength="80"></label>
       <div class="rang">
-        <label class="etire" for="tLangue">Langue<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option></select></label>
+        <label class="etire" for="tLangue">J'écris en<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="ru">Русский</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option></select></label>
         <label class="etire" for="tMode">Parcours<select id="tMode"><option value="pied">À pied</option><option value="voiture">En voiture</option></select></label>
       </div>
       <label for="tIntro">Mot d'accueil (lu au départ)<textarea id="tIntro" rows="4" maxlength="6000"></textarea></label>
@@ -142,6 +144,31 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <p id="confTxt"><b>Supprimer ce tour ?</b> Ses codes cesseront de fonctionner. C'est définitif.</p>
       <div class="rang"><button class="danger etire" id="bSupprOui">Oui, supprimer</button><button class="etire" id="bSupprNon">Annuler</button></div>
     </div>
+  </div>
+</section>
+
+<!-- 3a. Langues -->
+<section class="vue" id="vLangues" hidden>
+  <div class="barre"><button class="retour" id="bRetourEdL" aria-label="Retour au tour">‹</button><h1>Langues</h1></div>
+  <div class="pad">
+    <p class="gris" id="lOrigine"></p>
+    <div id="lLangues" style="display:flex;flex-direction:column;gap:12px"></div>
+    <form class="carte" id="fLangue">
+      <label for="nLangue">Ajouter une langue<select id="nLangue"></select></label>
+      <button type="submit">Ajouter</button>
+      <p class="petit">Vous écrivez la traduction vous-même, arrêt par arrêt. La traduction automatique arrive dans une prochaine étape.</p>
+    </form>
+    <p class="petit">Une langue est proposée aux visiteurs dès que tous ses textes sont traduits. Le visiteur choisit sa langue à l'ouverture.</p>
+  </div>
+</section>
+
+<!-- 3b. Traduction d'une langue -->
+<section class="vue" id="vTrad" hidden>
+  <div class="barre"><button class="retour" id="bRetourLangues" aria-label="Retour aux langues">‹</button><h1 id="trTitre"></h1><span class="petit" id="trSauve"></span></div>
+  <div class="pad">
+    <div id="lTrad" style="display:flex;flex-direction:column;gap:12px"></div>
+    <label class="carte" style="flex-direction:row;align-items:center;gap:12px" for="trRelu"><input type="checkbox" id="trRelu"><span>J'ai relu cette langue</span></label>
+    <button class="plein" id="bTradOk">Terminé</button>
   </div>
 </section>
 
@@ -245,7 +272,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (!r.ok && r.erreur === 'session') { jeton = null; stock.del('guide-jeton'); montrer('vConnexion'); }
     return r;
   }
-  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vArret', 'vPartage', 'vGroupe'];
+  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vLangues', 'vTrad', 'vArret', 'vPartage', 'vGroupe'];
   function montrer(id) {
     VUES.forEach((v) => { $(v).hidden = v !== id; });
     window.scrollTo(0, 0);
@@ -327,7 +354,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     montrer('vEditeur'); initCarte();
     $('tTitre').value = tour.titre; $('tVille').value = tour.ville || ''; $('tLangue').value = tour.langue || 'fr'; $('tMode').value = tour.mode || 'pied';
     $('tIntro').value = tour.intro || ''; $('tFin').value = tour.fin || '';
-    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement';
+    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement'; majNLangues();
     dessiner(true);
   }
   function dessiner(cadrer) {
@@ -400,11 +427,11 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function sauverMaintenant() {
     clearTimeout(tSauve);
     const r = await api('tour_enregistrer', { tour: tour });
-    $('eSauve').textContent = r.ok ? 'Enregistré' : (r.message || 'Enregistrement impossible');
+    $('eSauve').textContent = $('trSauve').textContent = r.ok ? 'Enregistré' : (r.message || 'Enregistrement impossible');
     return r;
   }
   [['tTitre', 'titre'], ['tVille', 'ville'], ['tLangue', 'langue'], ['tIntro', 'intro'], ['tFin', 'fin']].forEach(([id, k]) => {
-    $(id).addEventListener('input', () => { tour[k] = $(id).value; if (k === 'titre') $('eTitre').textContent = tour.titre; sauver(); });
+    $(id).addEventListener('input', () => { tour[k] = $(id).value; if (k === 'titre') $('eTitre').textContent = tour.titre; if (k === 'langue') { tour.langues = (tour.langues || []).filter((x) => x !== tour.langue); majNLangues(); } sauver(); });
   });
   $('tMode').addEventListener('change', () => { tour.mode = $('tMode').value; tracer(); sauver(); });
   $('fVille').addEventListener('submit', async (e) => {
@@ -445,6 +472,87 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   function quitterArret() { if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
   $('bRetourEd').onclick = quitterArret; $('bArretOk').onclick = quitterArret;
   $('bSupprArret').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); tour.arrets.splice(arretCourant, 1); montrer('vEditeur'); dessiner(false); tracer(); sauver(); };
+
+  /* ---------- langues et traductions ---------- */
+  const NOMS = { fr: 'Français', en: 'English', de: 'Deutsch', lb: 'Lëtzebuergesch', es: 'Español', it: 'Italiano', nl: 'Nederlands', pt: 'Português', ru: 'Русский', pl: 'Polski', ja: '日本語', zh: '中文' };
+  const nomL = (c) => NOMS[c] || c;
+  const empreinte = (t) => { t = String(t || ''); let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return t.length + '-' + (x >>> 0).toString(36); };
+  let langueTrad = null;
+  /* Les champs à traduire : titre, mot d'accueil, chaque arrêt (nom puis texte), mot de fin */
+  function champs(c) {
+    tour.t = tour.t || {}; const tt = tour.t[c] = tour.t[c] || {};
+    const hs = () => { try { return JSON.parse(tt.h || '{}'); } catch (e) { return {}; } };
+    const haut = (k, nom, court, facultatif) => ({ nom: nom, court: court, facultatif: facultatif, source: tour[k] || '', lire: () => tt[k] || '',
+      ecrire: (v) => { tt[k] = v; const h = hs(); h[k] = empreinte(tour[k]); tt.h = JSON.stringify(h); },
+      perime: () => !!tt[k] && hs()[k] !== undefined && hs()[k] !== empreinte(tour[k]) });
+    const out = [haut('titre', 'Titre du tour', true, true), haut('intro', 'Mot d\'accueil', false)];
+    tour.arrets.forEach((a, i) => {
+      a.t = a.t || {}; const x = () => (a.t[c] = a.t[c] || {});
+      out.push({ nom: 'Arrêt ' + (i + 1) + ' · nom', court: true, facultatif: true, source: a.nom, lire: () => (a.t[c] || {}).nom || '', ecrire: (v) => { x().nom = v; }, perime: () => false });
+      out.push({ nom: 'Arrêt ' + (i + 1) + ' · ce que le visiteur entend', source: a.texte || '', lire: () => (a.t[c] || {}).texte || '',
+        ecrire: (v) => { x().texte = v; x().h = empreinte(a.texte); }, perime: () => !!(a.t[c] || {}).texte && !!(a.t[c] || {}).h && a.t[c].h !== empreinte(a.texte) });
+    });
+    out.push(haut('fin', 'Mot de fin', false));
+    return out.filter((f) => f.source.trim());
+  }
+  function etatLangue(c) {
+    const f = champs(c).filter((x) => !x.facultatif), faits = f.filter((x) => x.lire().trim()).length, vieux = champs(c).filter((x) => x.perime()).length;
+    if (!f.length) return { cls: 'att', txt: 'Écrivez d\'abord le tour', pret: false };
+    if (!faits) return { cls: 'att', txt: 'Rien de traduit pour l\'instant', pret: false };
+    if (faits < f.length) return { cls: 'att', txt: faits + ' texte' + (faits > 1 ? 's' : '') + ' sur ' + f.length + ' traduit' + (faits > 1 ? 's' : ''), pret: false };
+    if (vieux) return { cls: 'att', txt: 'Proposée · ' + vieux + ' texte' + (vieux > 1 ? 's' : '') + ' à mettre à jour', pret: true };
+    return { cls: 'ok', txt: (tour.t[c] || {}).relu ? 'Proposée · relue' : 'Proposée · à relire', pret: true };
+  }
+  function majNLangues() { const n = (tour.langues || []).length; $('nLangues').textContent = nomL(tour.langue || 'fr') + (n ? ' + ' + n : ' seulement'); }
+  function ouvrirLangues() {
+    tour.langues = tour.langues || [];
+    $('lOrigine').textContent = 'Vous écrivez ce tour en ' + nomL(tour.langue || 'fr') + ' (modifiable dans les réglages du tour).';
+    const l = $('lLangues'); l.textContent = '';
+    tour.langues.forEach((c) => {
+      const e = etatLangue(c);
+      const conf = el('div', { class: 'rang', hidden: '' }, [
+        el('button', { class: 'danger etire', text: 'Oui, retirer', onclick: () => { tour.langues = tour.langues.filter((x) => x !== c); if (tour.t) delete tour.t[c]; tour.arrets.forEach((a) => { if (a.t) delete a.t[c]; }); sauver(); ouvrirLangues(); } }),
+        el('button', { class: 'etire', text: 'Annuler', onclick: () => { conf.hidden = true; } })]);
+      l.appendChild(el('div', { class: 'carte' }, [
+        el('div', { class: 'rang' }, [el('b', { class: 'etire', text: nomL(c), style: 'font-size:17px' }), el('span', { class: 'pastille ' + e.cls, text: e.txt })]),
+        el('div', { class: 'rang' }, [
+          el('button', { class: 'etire', text: 'Traduire', 'aria-label': 'Traduire en ' + nomL(c), onclick: () => ouvrirTrad(c) }),
+          el('button', { class: 'danger', text: 'Retirer', 'aria-label': 'Retirer ' + nomL(c), onclick: () => { conf.hidden = false; } })]),
+        conf]));
+    });
+    const sel = $('nLangue'); sel.textContent = '';
+    Object.keys(NOMS).filter((c) => c !== (tour.langue || 'fr') && tour.langues.indexOf(c) < 0).forEach((c) => sel.appendChild(el('option', { value: c, text: NOMS[c] })));
+    $('fLangue').hidden = !sel.options.length || tour.langues.length >= 8;
+    montrer('vLangues');
+  }
+  function ouvrirTrad(c) {
+    langueTrad = c; $('trTitre').textContent = nomL(c); $('trSauve').textContent = '';
+    const l = $('lTrad'); l.textContent = '';
+    champs(c).forEach((f, i) => {
+      const id = 'tr' + i, zone = el(f.court ? 'input' : 'textarea', Object.assign({ id: id, lang: c }, f.court ? { type: 'text', maxlength: '120' } : { rows: '5', maxlength: '6000' }));
+      zone.value = f.lire();
+      const alerte = el('span', { class: 'pastille att', text: 'Texte d\'origine modifié', style: 'align-self:flex-start' }); alerte.hidden = !f.perime();
+      zone.addEventListener('input', () => { f.ecrire(zone.value); alerte.hidden = true; $('trSauve').textContent = 'Enregistrement…'; sauver(); });
+      const bas = [alerte];
+      if (!f.court) bas.push(el('button', { text: 'Écouter', style: 'align-self:flex-start', onclick: (e) => {
+        const sy = window.speechSynthesis, b = e.currentTarget; if (!sy) return;
+        if (sy.speaking) { sy.cancel(); return; }
+        const u = new SpeechSynthesisUtterance(zone.value); u.lang = c; u.onend = () => { b.textContent = 'Écouter'; }; b.textContent = 'Arrêter'; sy.speak(u); } }));
+      l.appendChild(el('div', { class: 'carte' }, [
+        el('label', { for: id, text: f.nom + (f.facultatif ? ' (facultatif)' : '') }),
+        el('p', { class: 'gris', lang: tour.langue || 'fr', text: f.source, style: 'white-space:pre-wrap;max-height:9em;overflow:auto;background:var(--fond);border-radius:8px;padding:8px 10px' }),
+        zone].concat(bas)));
+    });
+    if (!l.children.length) l.appendChild(el('p', { class: 'gris', text: 'Rien à traduire pour l\'instant : écrivez d\'abord vos arrêts.' }));
+    $('trRelu').checked = !!(tour.t[c] || {}).relu;
+    montrer('vTrad');
+  }
+  $('trRelu').addEventListener('change', () => { tour.t[langueTrad].relu = $('trRelu').checked; sauver(); });
+  $('bLangues').onclick = ouvrirLangues;
+  $('bRetourEdL').onclick = () => ouvrirEditeur();
+  const finTrad = () => { if (window.speechSynthesis) speechSynthesis.cancel(); ouvrirLangues(); };
+  $('bRetourLangues').onclick = finTrad; $('bTradOk').onclick = finTrad;
+  $('fLangue').addEventListener('submit', (e) => { e.preventDefault(); const c = $('nLangue').value; if (!c) return; tour.langues.push(c); sauver(); ouvrirTrad(c); });
 
   /* ---------- partage et codes ---------- */
   function qr(cible, texte) {

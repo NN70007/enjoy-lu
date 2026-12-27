@@ -112,6 +112,44 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('codes_lister', { jeton: connecter(s, 'a@exemple.lu'), tour: id }).quota.prises === 0, 'le quota repart à zéro le mois suivant');
 }
 
+/* --- langues d'un tour --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu');
+  const base = tourExemple({ langue: 'ru', langues: ['en', 'ru', 'EN', 'en', 'x1', 'es'], publie: true,
+    t: { en: { titre: 'Old town', intro: 'Welcome.', fin: 'Thanks.', relu: 1, h: 'abc' }, zz: { titre: 'pirate' } } });
+  base.arrets[0].t = { en: { nom: 'Square', texte: '=English text', h: '12-abc' }, de: { texte: 'nicht erlaubt' } };
+  base.arrets[1].t = { en: { nom: 'Palace', texte: '' } };
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: base }).id;
+  let lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.langue === 'ru' && lu.langues.join() === 'en,es', 'langues : codes valides, sans doublon ni langue d\'origine');
+  ok(lu.t.en.titre === 'Old town' && lu.t.en.relu === true && !lu.t.zz && lu.t.es.titre === '', 'traductions du tour gardées pour les seules langues ajoutées');
+  ok(lu.arrets[0].t.en.texte === '=English text' && lu.arrets[0].t.en.h === '12-abc' && !lu.arrets[0].t.de, 'traduction d\'un arrêt gardée, langue non ajoutée écartée');
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru', 'langue incomplète : pas proposée aux visiteurs');
+  lu.arrets[1].t = { en: { nom: 'Palace', texte: 'The palace.' } }; lu.publie = true;
+  s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru,en', 'langue complète : proposée');
+  /* on déplace un arrêt : sa traduction le suit */
+  lu = s.appel('tour_lire', { jeton: a, id }).tour; lu.arrets.reverse(); lu.publie = true;
+  s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.arrets[0].nom === '+352 Palais' && lu.arrets[0].t.en.texte === 'The palace.' && lu.arrets[0].id === 'a1', 'la traduction suit l\'arrêt déplacé');
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code;
+  const o = s.appel('tour_ouvrir', { tour: id, code, appareil: 'tel-00000009' });
+  ok(o.ok && o.tour.langues.join() === 'en,es' && o.tour.arrets[1].t.en.nom === 'Square', 'le visiteur reçoit les traductions');
+  /* mot d'accueil d'origine sans traduction : langue retirée de l'offre */
+  lu.t.en.intro = ''; lu.publie = true; s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru', 'mot d\'accueil non traduit : langue plus proposée');
+  /* retirer une langue efface ses textes */
+  lu.langues = ['es']; s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(!lu.t.en && !lu.arrets[0].t.en && s.appel('tours_lister', { jeton: a }).tours[0].langues.join() === 'es', 'langue retirée : textes effacés');
+  /* tour long en plusieurs langues : tient sur huit cellules */
+  const gros = tourExemple({ langues: ['en', 'es', 'de'], arrets: Array.from({ length: 20 }, (_, i) => ({ nom: 'A' + i, lat: 49.6, lon: 6.1, texte: 'é'.repeat(3000),
+    t: { en: { texte: 'e'.repeat(3000) }, es: { texte: 's'.repeat(3000) }, de: { texte: 'd'.repeat(3000) } } })) });
+  const rg = s.appel('tour_enregistrer', { jeton: a, tour: gros });
+  ok(rg.ok && s.appel('tour_lire', { jeton: a, id: rg.id }).tour.arrets[19].t.de.texte.length === 3000, 'tour de 20 arrêts en 4 langues enregistré et relu');
+}
+
 /* --- administration : choix du fournisseur de voix --- */
 {
   const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';

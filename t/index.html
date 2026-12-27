@@ -111,6 +111,10 @@ button.danger{background:var(--red);color:#fff}
 .acces .prog{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--surface)}
 .acces .prog b{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
 .acces .prog ol{margin:0;padding-left:22px;line-height:1.7;font-size:15px}
+.acces .langues{display:flex;flex-direction:column;gap:10px}
+.acces .langues[hidden]{display:none}
+.acces .langues button{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
+.titrebar button{border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;border-radius:8px;min-height:32px;padding:0 10px;margin-left:8px}
 .acces .bas{margin-top:auto;color:var(--muted);font-size:13px;line-height:1.5}
 .titrebar{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);font-size:14px}
 .titrebar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -130,13 +134,14 @@ button.danger{background:var(--red);color:#fff}
     <div class="msg" id="aMsg" role="alert"></div>
     <button id="aBtn" type="submit">Démarrer la visite</button>
   </form>
+  <div class="langues" id="aLangues" hidden></div>
   <div class="msg" id="aErr" role="alert"></div>
   <div class="prog" id="aProg" hidden><b>Au programme</b><ol id="aListe"></ol></div>
   <div class="bas">Rien à installer. Autorisez la localisation quand le téléphone le demande et gardez cette page ouverte.</div>
 </div>
 
 <div id="lecteur" hidden>
-<div class="titrebar"><b id="tTitre"></b><span id="tGuide"></span></div>
+<div class="titrebar"><b id="tTitre"></b><span><span id="tGuide"></span><button id="tLangue" hidden></button></span></div>
 <div class="mapwrap"><div id="map" role="img" aria-label="Carte du parcours"></div>
 <button id="orientBtn" class="map-btn" aria-pressed="false">Orienter la carte</button>
 <button id="northBtn" class="map-btn north" aria-label="Remettre le nord en haut">N</button></div>
@@ -932,7 +937,49 @@ renderList();
     }
     return a;
   }
+  /* Langues : le visiteur choisit parmi la langue d'origine et les langues entièrement traduites */
+  const NOMS = { fr: 'Français', en: 'English', de: 'Deutsch', lb: 'Lëtzebuergesch', es: 'Español', it: 'Italiano', nl: 'Nederlands', pt: 'Português', ru: 'Русский', pl: 'Polski', ja: '日本語', zh: '中文' };
+  const DEFAUTS = {
+    en: ['Welcome. This is the tour: {t}. I will speak at each stop.', 'You have arrived. Thank you for following this tour.'],
+    de: ['Willkommen. Dies ist die Tour: {t}. Ich spreche an jeder Station.', 'Sie sind am Ziel. Danke, dass Sie diese Tour gemacht haben.'],
+    es: ['Bienvenido. Esta es la visita: {t}. Le hablaré en cada parada.', 'Ha llegado. Gracias por seguir esta visita.'],
+    it: ['Benvenuti. Questa è la visita: {t}. Vi parlerò a ogni tappa.', 'Siete arrivati. Grazie per aver seguito questa visita.'],
+    nl: ['Welkom. Dit is de tour: {t}. Bij elke stop vertel ik iets.', 'U bent aangekomen. Bedankt voor het volgen van deze tour.'],
+    pt: ['Bem-vindo. Esta é a visita: {t}. Falarei em cada paragem.', 'Chegou. Obrigado por ter seguido esta visita.'],
+    ru: ['Добро пожаловать. Это экскурсия: {t}. Я буду рассказывать на каждой остановке.', 'Вы на месте. Спасибо, что прошли эту экскурсию.']
+  };
+  function languesPretes(t) {
+    const arrets = t.arrets || [];
+    return (t.langues || []).filter((c) => {
+      const tt = (t.t || {})[c] || {};
+      if (!arrets.length || (t.intro && !tt.intro) || (t.fin && !tt.fin)) return false;
+      return arrets.every((a) => !a.texte || !!((a.t || {})[c] || {}).texte);
+    });
+  }
+  function projeter(t, c) {
+    const o = Object.assign({}, t), d = DEFAUTS[c];
+    if (c !== (t.langue || 'fr')) {
+      const tt = (t.t || {})[c] || {};
+      o.langue = c; o.titre = tt.titre || t.titre; o.intro = tt.intro || ''; o.fin = tt.fin || '';
+      o.arrets = (t.arrets || []).map((a) => { const x = (a.t || {})[c] || {}; return Object.assign({}, a, { nom: x.nom || a.nom, texte: x.texte || a.texte }); });
+    }
+    if (d) { if (!o.intro) o.intro = d[0].replace('{t}', o.titre); if (!o.fin) o.fin = d[1]; }
+    return o;
+  }
   function lancer(d, horsLigne) {
+    const origine = d.tour.langue || 'fr', choix = [origine].concat(languesPretes(d.tour)), cle = 't-' + id + '-langue';
+    let c = stock.get(cle);
+    if (choix.length > 1 && choix.indexOf(c) < 0) {
+      el('aForm').hidden = true; el('aProg').hidden = true; el('aErr').textContent = '';
+      const z = el('aLangues'); z.textContent = ''; z.hidden = false;
+      const t = document.createElement('div'); t.className = 'aide'; t.textContent = 'Langue · Language · Sprache · Idioma'; z.appendChild(t);
+      choix.forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.lang = x; b.textContent = NOMS[x] || x; b.onclick = () => { stock.set(cle, x); z.hidden = true; lancer(d, horsLigne); }; z.appendChild(b); });
+      return;
+    }
+    if (choix.indexOf(c) < 0) c = origine;
+    d = Object.assign({}, d, { tour: projeter(d.tour, c) });
+    document.documentElement.lang = c;
+    if (choix.length > 1) { const b = el('tLangue'); b.hidden = false; b.textContent = c.toUpperCase(); b.setAttribute('aria-label', 'Changer de langue'); b.onclick = () => { stock.del(cle); location.reload(); }; }
     el('acces').hidden = true; el('lecteur').hidden = false;
     document.title = d.tour.titre + ' · audioguide';
     el('tTitre').textContent = d.tour.titre;
