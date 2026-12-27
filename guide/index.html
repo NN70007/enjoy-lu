@@ -183,6 +183,21 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <label for="aTexte">Ce que le visiteur entend<textarea id="aTexte" rows="9" maxlength="6000" placeholder="Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier."></textarea></label>
     <p class="petit" id="aCompte"></p>
     <div class="carte">
+      <div class="rang"><h2 class="etire">Voix</h2><span class="pastille ok" id="vxEtat"></span></div>
+      <p class="petit" id="vxAide"></p>
+      <div id="vxPret"><button type="button" id="vxEnr" style="width:100%">Enregistrer ma voix</button></div>
+      <div id="vxEnCours" class="rang" hidden><span class="etire" id="vxTemps" role="status" style="font-weight:600;color:var(--rouge)"></span><button type="button" class="sombre" id="vxStop">Arrêter</button></div>
+      <div id="vxEcoute" hidden style="display:flex;flex-direction:column;gap:10px">
+        <audio id="vxAudio" controls style="width:100%"></audio>
+        <div class="rang"><button type="button" class="etire" id="vxRefaire">Recommencer</button><button type="button" class="plein etire" id="vxGarder">Garder</button></div>
+      </div>
+      <div id="vxGarde" hidden style="display:flex;flex-direction:column;gap:10px">
+        <audio id="vxAudio2" controls style="width:100%"></audio>
+        <div class="rang"><button type="button" class="etire" id="vxRefaire2">Recommencer</button><button type="button" class="danger etire" id="vxSuppr">Supprimer</button></div>
+      </div>
+      <div class="msg" id="vxMsg" role="alert"></div>
+    </div>
+    <div class="carte">
       <div class="rang"><h2 class="etire">Photos</h2><span class="petit" id="phCompte"></span></div>
       <div id="phGrille" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
       <button type="button" id="phAjout">Ajouter des photos</button>
@@ -470,7 +485,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     arretCourant = i; const a = tour.arrets[i];
     $('aTitre').textContent = 'Arrêt ' + (i + 1);
     $('aNom').value = a.nom; $('aTexte').value = a.texte || ''; $('aRayon').value = Math.min(150, a.rayon || 40);
-    $('aVideo').value = a.video || ''; $('vidMsg').textContent = ''; $('phMsg').textContent = ''; majPhotos();
+    $('aVideo').value = a.video || ''; $('vidMsg').textContent = ''; $('phMsg').textContent = ''; majPhotos(); ouvrirVoix();
     majArret(); montrer('vArret');
   }
   function majArret() {
@@ -481,6 +496,54 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   $('aNom').addEventListener('input', () => { tour.arrets[arretCourant].nom = $('aNom').value; sauver(); });
   $('aTexte').addEventListener('input', () => { tour.arrets[arretCourant].texte = $('aTexte').value; majArret(); sauver(); });
   $('aRayon').addEventListener('input', () => { tour.arrets[arretCourant].rayon = Number($('aRayon').value); majArret(); sauver(); });
+  /* ---------- la voix du guide pour un arrêt ---------- */
+  let enr = null, morceaux = [], sonNeuf = null, tEnr = 0, minEnr = null, abandon = false;
+  function etatVoix(e) {
+    ['vxPret', 'vxEnCours', 'vxEcoute', 'vxGarde'].forEach((id) => { $(id).hidden = id !== e; });
+    $('vxEtat').textContent = e === 'vxGarde' ? 'Ma voix' : 'Voix du téléphone'; $('vxEtat').className = 'pastille ' + (e === 'vxGarde' ? 'ok' : 'att');
+    $('vxAide').textContent = e === 'vxGarde' ? 'Vos visiteurs entendent votre enregistrement pour cet arrêt, dans la langue d\'origine du tour.' : 'Sans enregistrement, le téléphone du visiteur lit votre texte.';
+  }
+  function arreterEnr(jeter) { abandon = !!jeter; clearInterval(minEnr); if (enr && enr.state !== 'inactive') enr.stop(); ['vxAudio', 'vxAudio2'].forEach((id) => { try { $(id).pause(); } catch (e) {} }); }
+  async function ouvrirVoix() {
+    const a = tour.arrets[arretCourant], num = arretCourant; arreterEnr(true); sonNeuf = null; $('vxMsg').textContent = '';
+    if (!a.son) { etatVoix('vxPret'); return; }
+    etatVoix('vxGarde'); $('vxAudio2').removeAttribute('src');
+    const r = await api('son_lire', { id: a.son });
+    if (r.ok && num === arretCourant) $('vxAudio2').src = 'data:' + r.mime + ';base64,' + r.audio;
+  }
+  async function enregistrer() {
+    $('vxMsg').textContent = '';
+    if (!navigator.mediaDevices || !window.MediaRecorder) { $('vxMsg').textContent = 'Ce téléphone ne permet pas d\'enregistrer ici.'; return; }
+    let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { $('vxMsg').textContent = 'Micro refusé : autorisez-le dans les réglages du navigateur.'; return; }
+    /* MP4 d'abord : c'est le format lu par tous les téléphones */
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    enr = new MediaRecorder(flux, Object.assign({ audioBitsPerSecond: 64000 }, type ? { mimeType: type } : {}));
+    morceaux = []; abandon = false;
+    enr.ondataavailable = (e) => { if (e.data && e.data.size) morceaux.push(e.data); };
+    enr.onstop = () => {
+      flux.getTracks().forEach((t) => t.stop()); clearInterval(minEnr);
+      if (abandon) return;
+      sonNeuf = new Blob(morceaux, { type: (enr.mimeType || type || 'audio/webm').split(';')[0] });
+      $('vxAudio').src = URL.createObjectURL(sonNeuf); etatVoix('vxEcoute');
+    };
+    enr.start(); tEnr = Date.now(); etatVoix('vxEnCours');
+    const tic = () => { const sec = Math.round((Date.now() - tEnr) / 1000); $('vxTemps').textContent = 'Enregistrement… ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); if (sec >= 240 && enr.state !== 'inactive') enr.stop(); };
+    tic(); minEnr = setInterval(tic, 500);
+  }
+  $('vxEnr').onclick = enregistrer; $('vxRefaire').onclick = enregistrer; $('vxRefaire2').onclick = enregistrer;
+  $('vxStop').onclick = () => { if (enr && enr.state !== 'inactive') enr.stop(); };
+  $('vxGarder').onclick = async () => {
+    const a = tour.arrets[arretCourant]; $('vxGarder').disabled = true; $('vxMsg').textContent = '';
+    const b64 = await new Promise((oui) => { const f = new FileReader(); f.onload = () => oui(String(f.result).split(',')[1]); f.readAsDataURL(sonNeuf); });
+    const r = await api('son_ajouter', { tour: tour.id, audio: b64 });
+    $('vxGarder').disabled = false;
+    if (!r.ok) { $('vxMsg').textContent = r.message; return; }
+    const ancien = a.son; a.son = r.id; sauver();
+    if (ancien) api('son_supprimer', { id: ancien });
+    $('vxAudio').pause(); $('vxAudio2').src = $('vxAudio').src; etatVoix('vxGarde');
+  };
+  $('vxSuppr').onclick = async () => { const a = tour.arrets[arretCourant], id = a.son; arreterEnr(true); a.son = ''; etatVoix('vxPret'); sauver(); if (id) await api('son_supprimer', { id: id }); };
+
   /* ---------- photos et vidéo d'un arrêt ---------- */
   const MAX_PHOTOS_ARRET = 5;
   async function vignette(id) {
@@ -550,7 +613,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     u.onend = () => { $('bEcouter').textContent = 'Écouter'; };
     $('bEcouter').textContent = 'Arrêter'; s.speak(u);
   };
-  function quitterArret() { if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
+  function quitterArret() { arreterEnr(true); if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
   $('bRetourEd').onclick = quitterArret; $('bArretOk').onclick = quitterArret;
   $('bSupprArret').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); tour.arrets.splice(arretCourant, 1); montrer('vEditeur'); dessiner(false); tracer(); sauver(); };
 

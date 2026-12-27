@@ -61,3 +61,11 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Page d'administration, section « Paiement en ligne » : choix en un clic entre Stripe, Mollie, PayPal ou « pas de vente en ligne », et bouton « Vérifier la clé » (un appel de lecture chez le prestataire, aucun paiement créé).
 - Clés, uniquement dans les propriétés du script : `CLE_STRIPE` ; `CLE_MOLLIE` ; `PAYPAL_CLIENT_ID` et `PAYPAL_SECRET` (`PAYPAL_MODE` = `reel` pour sortir du bac à sable). Le mode essai ou réel est lu sur la clé.
 - Pas encore fait : la vente elle-même (page d'achat, confirmation du paiement, reversement aux guides, remboursements). Un script Google ne lit pas la signature des avis de paiement : le serveur devra redemander l'état de chaque paiement au prestataire.
+
+## La voix du guide (ajout du 27/12/2026, pas encore en ligne)
+
+- Écran d'un arrêt, carte « Voix » : enregistrer, réécouter, garder, recommencer, supprimer. Quatre minutes au plus, 3 Mo au plus.
+- Format : MP4 si le téléphone le propose, sinon WebM. Le fichier est rangé comme les photos (dossier Drive privé, feuille `Medias`, type `son`) et remis aux mêmes conditions (`son_lire`).
+- Lecteur : pour la langue d'origine, l'enregistrement remplace la voix du téléphone ; s'il manque ou ne peut pas être lu, le téléphone lit le texte. Dans les autres langues, le téléphone lit la traduction.
+- À vérifier sur de vrais téléphones : lecture sur iPhone d'un enregistrement fait sur Android (WebM), et déclenchement du son par le GPS écran allumé.
+- Pas encore fait : voix clonée du guide dans les autres langues (ElevenLabs), voix professionnelle par arrêt.

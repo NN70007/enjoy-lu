@@ -197,6 +197,36 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) }).erreur === 'limite_photos', 'limite de photos par tour');
 }
 
+/* --- enregistrement de la voix du guide --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu'), b = connecter(s, 'b@exemple.lu');
+  const webm = (n) => Buffer.concat([Buffer.from([0x1A, 0x45, 0xDF, 0xA3]), Buffer.alloc(n, 3)]).toString('base64');
+  const mp4 = (n) => Buffer.concat([Buffer.from([0, 0, 0, 0x1C]), Buffer.from('ftypM4A '), Buffer.alloc(n, 3)]).toString('base64');
+  const jpeg = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(900, 7)]).toString('base64');
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  ok(s.appel('son_ajouter', { jeton: a, tour: id, audio: jpeg }).erreur === 'son' && s.appel('son_ajouter', { jeton: a, tour: id, audio: 'pas du son' }).erreur === 'son', 'ce qui n\'est pas un enregistrement est refusé');
+  ok(s.appel('son_ajouter', { jeton: a, tour: id, audio: webm(3100000) }).erreur === 'son', 'enregistrement trop long refusé');
+  ok(s.appel('son_ajouter', { jeton: b, tour: id, audio: webm(2000) }).erreur === 'introuvable', 'pas dans le tour d\'un autre');
+  const s1 = s.appel('son_ajouter', { jeton: a, tour: id, audio: webm(2000) }), s2 = s.appel('son_ajouter', { jeton: a, tour: id, audio: mp4(2000) });
+  ok(s1.ok && s1.mime === 'audio/webm' && s2.mime === 'audio/mp4', 'formats WebM et MP4 acceptés');
+  const ph = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg });
+  ok(ph.photos.prises === 1, 'les enregistrements ne comptent pas dans les photos');
+  const t = tourExemple({ id, publie: true, langues: ['en'] });
+  t.arrets[0].son = s1.id; t.arrets[0].photos = [s2.id, ph.id]; t.arrets[1].son = ph.id;
+  s.appel('tour_enregistrer', { jeton: a, tour: t });
+  const lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.arrets[0].son === s1.id && lu.arrets[0].photos.join() === ph.id && lu.arrets[1].son === '', 'un son n\'est pas une photo, une photo n\'est pas un son');
+  const r = s.appel('son_lire', { jeton: a, id: s2.id });
+  ok(r.mime === 'audio/mp4' && Buffer.from(r.audio, 'base64').length === 2012 && !r.image, 'le guide réécoute son enregistrement');
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code;
+  ok(s.appel('son_lire', { tour: id, code: 'AAAAAA', appareil: 'tel-00000001', id: s1.id }).erreur === 'code', 'pas de son sans code');
+  s.appel('tour_ouvrir', { tour: id, code, appareil: 'tel-00000001' });
+  ok(s.appel('son_lire', { tour: id, code, appareil: 'tel-00000001', id: s1.id }).mime === 'audio/webm', 'le visiteur entré reçoit le son');
+  ok(s.appel('son_supprimer', { jeton: a, id: s1.id }).ok && s.appel('son_lire', { jeton: a, id: s1.id }).erreur === 'introuvable', 'enregistrement supprimé');
+  s.appel('tour_enregistrer', { jeton: a, tour: Object.assign(s.appel('tour_lire', { jeton: a, id }).tour, { publie: true }) });
+  ok(s.appel('tour_lire', { jeton: a, id }).tour.arrets[0].son === '', 'l\'arrêt revient à la voix du téléphone');
+}
+
 /* --- administration : choix du fournisseur de voix --- */
 {
   const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';

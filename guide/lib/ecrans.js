@@ -48,6 +48,15 @@
     'Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier.': ['Write here what you tell in front of this place. To dictate, tap the microphone on the keyboard.', 'Напишите здесь то, что вы рассказываете у этого места. Чтобы надиктовать, коснитесь микрофона на клавиатуре.'],
     'Comptez 150 à 250 mots pour une à deux minutes d\'écoute.': ['Allow 150 to 250 words for one to two minutes of listening.', 'На одну-две минуты звучания нужно 150–250 слов.'],
     'Distance de déclenchement': ['Trigger distance', 'Расстояние срабатывания'], 'Supprimer cet arrêt': ['Delete this stop', 'Удалить эту остановку'],
+    /* --- la voix du guide --- */
+    'Voix du téléphone': ['Phone voice', 'Голос телефона'], 'Ma voix': ['My voice', 'Мой голос'], 'Enregistrer ma voix': ['Record my voice', 'Записать мой голос'],
+    'Sans enregistrement, le téléphone du visiteur lit votre texte.': ['Without a recording, the visitor\'s phone reads your text aloud.', 'Без записи ваш текст читает телефон посетителя.'],
+    'Vos visiteurs entendent votre enregistrement pour cet arrêt, dans la langue d\'origine du tour.': ['Your visitors hear your recording for this stop, in the tour\'s original language.', 'На этой остановке посетители слышат вашу запись — на исходном языке тура.'],
+    'Recommencer': ['Record again', 'Записать заново'], 'Garder': ['Keep', 'Оставить'],
+    'Ce téléphone ne permet pas d\'enregistrer ici.': ['This phone cannot record here.', 'На этом телефоне запись здесь невозможна.'],
+    'Micro refusé : autorisez-le dans les réglages du navigateur.': ['Microphone denied: allow it in the browser settings.', 'Доступ к микрофону запрещён: разрешите его в настройках браузера.'],
+    'Cet enregistrement n\'a pas un format reconnu.': ['This recording is not in a recognised format.', 'Формат этой записи не распознан.'], 'Cet enregistrement est trop long.': ['This recording is too long.', 'Эта запись слишком длинная.'],
+    'Trop d\'enregistrements pour ce tour. Supprimez-en avant d\'en ajouter.': ['Too many recordings for this tour. Delete some before adding more.', 'Слишком много записей в этом туре. Удалите часть, прежде чем добавлять новые.'],
     /* --- photos et vidéo --- */
     'Photos': ['Photos', 'Фотографии'], 'Ajouter des photos': ['Add photos', 'Добавить фотографии'],
     'Vos photos sont allégées automatiquement avant l\'envoi. Le visiteur les voit en arrivant devant le lieu.': ['Your photos are made lighter automatically before upload. The visitor sees them on arriving at the place.', 'Перед отправкой фотографии автоматически уменьшаются. Посетитель видит их, когда подходит к месту.'],
@@ -155,6 +164,7 @@
     [/^jusqu'au (.+)$/, ['until $1', 'до $1']], [/^Valable jusqu'au (.+)$/, ['Valid until $1', 'Действует до $1']],
     [/^(\d+) textes? sur (\d+) traduits?$/, ['$1 of $2 texts translated', 'переведено текстов: $1 из $2']],
     [/^(\d+) textes? à mettre à jour$/, ['$1 {1|text|texts} to update', 'нужно обновить текстов: $1']],
+    [/^Enregistrement… (\d+):(\d+)$/, ['Recording… $1:$2', 'Идёт запись… $1:$2']],
     [/^Photo (\d+)$/, ['Photo $1', 'Фотография $1']], [/^Retirer la photo (\d+)$/, ['Remove photo $1', 'Убрать фотографию $1']],
     [/^(\d+) sur (\d+) pour cet arrêt$/, ['$1 of $2 for this stop', '$1 из $2 для этой остановки']], [/^Photos de ce tour : (\d+) sur (\d+)$/, ['Photos in this tour: $1 of $2', 'Фотографий в этом туре: $1 из $2']],
     [/^Envoi de la photo (\d+) sur (\d+)…$/, ['Uploading photo $1 of $2…', 'Отправка фотографии $1 из $2…']], [/^Ce tour a atteint ses (\d+) photos\.$/, ['This tour has reached its $1 photos.', 'В этом туре уже $1 фотографий — это максимум.']],

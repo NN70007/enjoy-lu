@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.4';
+var VERSION = '2026-12-27.5';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -8,7 +8,7 @@ var CONFIG = {
   DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30,
   ADMINS_INITIAUX: ['jb@niedercorn.com'],   /* remplacé par la propriété du script ADMINS (adresses séparées par des virgules) */
   MAX_LANGUES: 8, MORCEAUX: 8,
-  PHOTO_MAX_OCTETS: 600000, PHOTOS_PAR_ARRET: 5, PHOTOS_PAR_TOUR: 100,
+  PHOTO_MAX_OCTETS: 600000, PHOTOS_PAR_ARRET: 5, PHOTOS_PAR_TOUR: 100, SON_MAX_OCTETS: 3000000,
   ESSAI_VOIX_MAX: 300, ESSAIS_VOIX_HEURE: 20, VOIX_MORCEAU: 1800
 };
 var FEUILLES = {
@@ -19,7 +19,7 @@ var FEUILLES = {
   Codes: ['code', 'tour', 'email', 'type', 'places', 'heures', 'cree', 'premier', 'annule'],
   Acces: ['code', 'appareil', 'date'],
   Reglages: ['cle', 'valeur', 'maj', 'par'],
-  Medias: ['id', 'tour', 'email', 'taille', 'cree', 'fichier']
+  Medias: ['id', 'tour', 'email', 'taille', 'cree', 'fichier', 'type', 'mime']
 };
 var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -211,7 +211,7 @@ function nettoyerTour_(src) {
     var lat = Number(a.lat), lon = Number(a.lon);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw err_('arret', 'Position d\'un arrêt non valide.');
     return { id: 'a' + (i + 1), nom: texte_(a.nom, 120) || ('Arrêt ' + (i + 1)), lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5,
-      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), video: video_(a.video) };
+      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), video: video_(a.video), son: /^[a-z0-9]{12}$/.test(String(a.son || '')) ? String(a.son) : '' };
   });
   var trace = (Array.isArray(src.trace) ? src.trace : []).slice(0, CONFIG.MAX_TRACE).map(function (p) {
     return [Math.round(Number(p[0]) * 1e5) / 1e5, Math.round(Number(p[1]) * 1e5) / 1e5];
@@ -251,8 +251,8 @@ function tourEnregistrer_(req) {
     if (String(g.offre) !== 'abonne' && autres >= CONFIG.TOURS_PUBLIES_GRATUIT) throw err_('limite_tours', 'L\'offre gratuite permet un seul tour publié.');
   }
   var miennes = {};   /* un arrêt ne peut montrer que des photos déposées pour ce tour */
-  if (ligne) lire_('Medias').forEach(function (m) { if (String(m.tour) === String(ligne.id)) miennes[String(m.id)] = 1; });
-  c.arrets.forEach(function (a) { a.photos = a.photos.filter(function (x) { return miennes[x]; }); });
+  if (ligne) lire_('Medias').forEach(function (m) { if (String(m.tour) === String(ligne.id)) miennes[String(m.id)] = String(m.type) === 'son' ? 'son' : 'photo'; });
+  c.arrets.forEach(function (a) { a.photos = a.photos.filter(function (x) { return miennes[x] === 'photo'; }); if (miennes[a.son] !== 'son') a.son = ''; });
   var champs = decouper_(JSON.stringify(c));
   if (!ligne) {
     var id; do { id = hasard_(8, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (x) { return String(x.id) === id; }));
@@ -371,7 +371,7 @@ function dossierMedias_() {
   p.setProperty('DOSSIER_MEDIAS', d.getId());
   return d;
 }
-function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour); }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
+function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour) && String(m.type) !== 'son'; }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
 function photoAjouter_(req) {
   var g = session_(req), tr = monTour_(g, req.tour), octets;
   try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
@@ -382,8 +382,23 @@ function photoAjouter_(req) {
   var tous = lire_('Medias'), id;
   do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
   var f = dossierMedias_().createFile(Utilities.newBlob(octets, 'image/jpeg', tr.id + '-' + id + '.jpg'));
-  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId() });
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId(), type: 'photo', mime: 'image/jpeg' });
   return { id: id, photos: comptePhotos_(tr.id) };
+}
+/* Enregistrement de la voix du guide pour un arrêt (formats produits par les téléphones : MP4 ou WebM) */
+function sonAjouter_(req) {
+  var g = session_(req), tr = monTour_(g, req.tour), o, mime = '';
+  try { o = Utilities.base64Decode(String(req.audio || '')); } catch (e) { o = []; }
+  if (o.length > 12 && o[4] === 102 && o[5] === 116 && o[6] === 121 && o[7] === 112) mime = 'audio/mp4';
+  else if (o.length > 12 && o[0] === 26 && o[1] === 69 && o[2] === -33 && o[3] === -93) mime = 'audio/webm';
+  if (!mime || o.length < 500) throw err_('son', 'Cet enregistrement n\'a pas un format reconnu.');
+  if (o.length > CONFIG.SON_MAX_OCTETS) throw err_('son', 'Cet enregistrement est trop long.');
+  var tous = lire_('Medias'), id;
+  if (tous.filter(function (m) { return String(m.tour) === String(tr.id) && String(m.type) === 'son'; }).length >= CONFIG.MAX_ARRETS + 10) throw err_('son', 'Trop d\'enregistrements pour ce tour. Supprimez-en avant d\'en ajouter.');
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(o, mime, tr.id + '-' + id + (mime === 'audio/mp4' ? '.m4a' : '.webm')));
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: o.length, cree: maintenant_(), fichier: f.getId(), type: 'son', mime: mime });
+  return { id: id, mime: mime };
 }
 function photoSupprimer_(req) {
   var g = session_(req);
@@ -408,7 +423,8 @@ function photoLire_(req) {
     if (!lire_('Acces').some(function (a) { return String(a.code) === code && String(a.appareil) === appareil; })) throw err_('code', 'Code incorrect.');
     if (!m || String(m.tour) !== String(tr.id)) throw err_('introuvable', 'Photo introuvable.');
   }
-  return { mime: 'image/jpeg', image: Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes()) };
+  var donnees = Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes());
+  return String(m.type) === 'son' ? { mime: String(m.mime), audio: donnees } : { mime: 'image/jpeg', image: donnees };
 }
 
 /* ---------- administration : réglages ---------- */
@@ -586,7 +602,7 @@ function adminVoixTester_(req) {
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
 }
 
-var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true };
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
@@ -594,5 +610,6 @@ var ACTIONS = {
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
   tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
   photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
+  son_ajouter: sonAjouter_, son_supprimer: photoSupprimer_, son_lire: photoLire_,
   admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
 };

@@ -246,7 +246,7 @@ function demarrerLecteur(TOUR) {
 const KEY = 't-' + TOUR.id + '-';
 const VILLE = TOUR.ville || TOUR.titre;
 const LANGUE = TOUR.langue || 'fr';
-const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom, photos: a.photos || [], video: a.video || '' }));
+const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom, photos: a.photos || [], video: a.video || '', son: a.son || '' }));
 const WAYPOINTS = STOPS.map(s => [s.lat, s.lon]);
 let TRACK = (TOUR.trace && TOUR.trace.length > 1) ? TOUR.trace.slice() : (WAYPOINTS.length > 1 ? WAYPOINTS.slice() : [WAYPOINTS[0], WAYPOINTS[0]]);
 const INTRO = TOUR.intro || ('Bienvenue. Voici la visite : ' + TOUR.titre + '. Je vous parlerai à chaque étape ; si je reste silencieux, appuyez sur Écouter.');
@@ -388,6 +388,7 @@ function chunks(text) {
 }
 let speakToken = 0;
 function speak(text, onEnd) {
+  arreterSon();
   text = ECRANS.tr(text);
   if (!synth) { onEnd && onEnd(); return; }
   synth.cancel();
@@ -409,6 +410,7 @@ function speak(text, onEnd) {
   next();
 }
 function stopSpeech() {
+  arreterSon();
   speakToken++; if (synth) synth.cancel();
   current = null; queue = [];
   $('stopBtn').hidden = true; $('now').textContent = 'Voix arrêtée';
@@ -424,7 +426,7 @@ function play(stop, manual) {
   if (pins[stop.id] && map) pins[stop.id].openPopup();
   renderList();
   montrerMedias(stop);
-  speak(stop.text, () => {
+  jouerArret(stop, speak, () => {
     current = null; $('stopBtn').hidden = true;
     $('now').textContent = 'En route…';
     renderList();
@@ -973,21 +975,23 @@ renderList();
     if (c !== (t.langue || 'fr')) {
       const tt = (t.t || {})[c] || {};
       o.langue = c; o.titre = tt.titre || t.titre; o.intro = tt.intro || ''; o.fin = tt.fin || '';
-      o.arrets = (t.arrets || []).map((a) => { const x = (a.t || {})[c] || {}; return Object.assign({}, a, { nom: x.nom || a.nom, texte: x.texte || a.texte }); });
+      o.arrets = (t.arrets || []).map((a) => { const x = (a.t || {})[c] || {}; return Object.assign({}, a, { nom: x.nom || a.nom, texte: x.texte || a.texte, son: '' }); });
     }
     if (d) { if (!o.intro) o.intro = d[0].replace('{t}', o.titre); if (!o.fin) o.fin = d[1]; }
     return o;
   }
   /* Photos et vidéo d'un arrêt. Les photos sont demandées au serveur avec le code du visiteur, puis gardées sur le téléphone pour le hors-connexion. */
   let preuve = null;
-  async function photo(pid) {
+  async function photo(pid) { return media(pid, 'image', 'photo_lire'); }
+  async function media(pid, champ, action) {
     const cle = location.origin + '/__photo/' + id + '/' + pid;
     let boite = null; try { boite = await caches.open('t-photos'); const r = await boite.match(cle); if (r) return URL.createObjectURL(await r.blob()); } catch (e) {}
     if (!preuve) return null;
-    let r; try { r = await api('photo_lire', Object.assign({ id: pid }, preuve)); } catch (e) { return null; }
+    let r; try { r = await api(action, Object.assign({ id: pid }, preuve)); } catch (e) { return null; }
     if (!r.ok) return null;
-    const octets = Uint8Array.from(atob(r.image), (c) => c.charCodeAt(0)), blob = new Blob([octets], { type: 'image/jpeg' });
-    try { if (boite) await boite.put(cle, new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } })); } catch (e) {}
+    if (!r[champ]) return null;
+    const octets = Uint8Array.from(atob(r[champ]), (c) => c.charCodeAt(0)), blob = new Blob([octets], { type: r.mime });
+    try { if (boite) await boite.put(cle, new Response(blob, { headers: { 'Content-Type': r.mime } })); } catch (e) {}
     return URL.createObjectURL(blob);
   }
   window.montrerMedias = function (stop) {
@@ -1002,7 +1006,27 @@ renderList();
     z.hidden = !z.children.length;
   };
   el('pleinEcran').onclick = () => { el('pleinEcran').hidden = true; };
-  async function precharger(t) { for (const a of (t.arrets || [])) for (const pid of (a.photos || [])) { const u = await photo(pid); if (u) URL.revokeObjectURL(u); } }
+  async function precharger(t) { for (const a of (t.arrets || [])) { if (a.son) { const u = await media(a.son, 'audio', 'son_lire'); if (u) URL.revokeObjectURL(u); } for (const pid of (a.photos || [])) { const u = await photo(pid); if (u) URL.revokeObjectURL(u); } } }
+  /* Voix du guide : un seul lecteur audio, « débloqué » au premier toucher (les téléphones refusent sinon de lancer un son seuls).
+     Si l'enregistrement manque ou ne peut pas être lu, le téléphone lit le texte comme d'habitude. */
+  const sonEl = new Audio(); let sonTour = 0, sonPret = false;
+  document.addEventListener('click', function debloquer() {
+    if (sonPret) return; sonPret = true; document.removeEventListener('click', debloquer, true);
+    try { sonEl.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; const p = sonEl.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }, true);
+  window.arreterSon = function () { sonTour++; try { sonEl.onended = sonEl.onerror = null; sonEl.pause(); } catch (e) {} };
+  window.jouerArret = function (stop, parler, fin) {
+    if (!stop.son) return parler(stop.text, fin);
+    window.arreterSon(); if (window.speechSynthesis) speechSynthesis.cancel();
+    const tour = sonTour; let repli = false;
+    const lire = () => { if (repli || tour !== sonTour) return; repli = true; parler(stop.text, fin); };
+    media(stop.son, 'audio', 'son_lire').then((u) => {
+      if (tour !== sonTour) return;
+      if (!u) return lire();
+      sonEl.onended = () => { if (tour === sonTour) fin(); }; sonEl.onerror = lire; sonEl.src = u;
+      const p = sonEl.play(); if (p && p.catch) p.catch(lire);
+    });
+  };
   function lancer(d, horsLigne) {
     const origine = d.tour.langue || 'fr', choix = [origine].concat(languesPretes(d.tour)), cle = 't-' + id + '-langue';
     let c = stock.get(cle);
