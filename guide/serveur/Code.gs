@@ -1,19 +1,25 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-26.1';
+var VERSION = '2026-12-27.5';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
   MAX_ARRETS: 40, MAX_TEXTE: 6000, MAX_TRACE: 5000, MAX_PLACES_GROUPE: 50,
-  DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30
+  DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30,
+  ADMINS_INITIAUX: ['jb@niedercorn.com'],   /* remplacé par la propriété du script ADMINS (adresses séparées par des virgules) */
+  MAX_LANGUES: 8, MORCEAUX: 8,
+  PHOTO_MAX_OCTETS: 600000, PHOTOS_PAR_ARRET: 5, PHOTOS_PAR_TOUR: 100, SON_MAX_OCTETS: 3000000,
+  ESSAI_VOIX_MAX: 300, ESSAIS_VOIX_HEURE: 20, VOIX_MORCEAU: 1800
 };
 var FEUILLES = {
   Guides: ['email', 'nom', 'cree', 'offre'],
   Connexions: ['email', 'hash', 'expire', 'essais', 'cree'],
   Sessions: ['jeton', 'email', 'expire'],
-  Tours: ['id', 'email', 'titre', 'publie', 'maj', 'j1', 'j2', 'j3', 'j4'],
+  Tours: ['id', 'email', 'titre', 'publie', 'maj', 'j1', 'j2', 'j3', 'j4', 'j5', 'j6', 'j7', 'j8'],
   Codes: ['code', 'tour', 'email', 'type', 'places', 'heures', 'cree', 'premier', 'annule'],
-  Acces: ['code', 'appareil', 'date']
+  Acces: ['code', 'appareil', 'date'],
+  Reglages: ['cle', 'valeur', 'maj', 'par'],
+  Medias: ['id', 'tour', 'email', 'taille', 'cree', 'fichier', 'type', 'mime']
 };
 var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -25,9 +31,12 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var f = ACTIONS[String(req.action || '')];
     if (!f) throw err_('action', 'Action inconnue');
-    var verrou = LockService.getScriptLock();
-    verrou.waitLock(20000);
-    try { rep = f(req) || {}; rep.ok = true; } finally { verrou.releaseLock(); }
+    if (SANS_VERROU[String(req.action)]) { rep = f(req) || {}; rep.ok = true; }   /* appels lents vers un fournisseur : ne bloquent pas les autres */
+    else {
+      var verrou = LockService.getScriptLock();
+      verrou.waitLock(20000);
+      try { rep = f(req) || {}; rep.ok = true; } finally { verrou.releaseLock(); }
+    }
   } catch (x) {
     rep = { ok: false, erreur: x.code || 'erreur', message: x.code ? x.message : 'Erreur du serveur' };
     if (x.info) rep.info = x.info;
@@ -123,7 +132,7 @@ function connexionVerifier_(req) {
   ajouter_('Sessions', { jeton: hash_(jeton), email: email, expire: t + CONFIG.SESSION_JOURS * 86400000 });
   return { jeton: jeton, guide: guidePublic_(g) };
 }
-function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit') }; }
+function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit'), admin: estAdmin_(g) }; }
 function session_(req) {
   var h = hash_(String(req.jeton || '')), t = maintenant_();
   var s = lire_('Sessions').filter(function (x) { return String(x.jeton) === h; })[0];
@@ -146,29 +155,70 @@ function profil_(req) {
 /* ---------- tours ---------- */
 function decouper_(json) {
   var out = {}, n = 0;
-  for (var i = 0; i < json.length; i += 45000) { n++; if (n > 4) throw err_('taille', 'Ce tour est trop long. Raccourcissez les textes.'); out['j' + n] = 'J:' + json.substr(i, 45000); }
-  for (var k = n + 1; k <= 4; k++) out['j' + k] = '';
+  for (var i = 0; i < json.length; i += 45000) { n++; if (n > CONFIG.MORCEAUX) throw err_('taille', 'Ce tour est trop long. Raccourcissez les textes.'); out['j' + n] = 'J:' + json.substr(i, 45000); }
+  for (var k = n + 1; k <= CONFIG.MORCEAUX; k++) out['j' + k] = '';
   return out;
 }
 function contenu_(t) {
   var s = '';
-  for (var k = 1; k <= 4; k++) { var c = String(t['j' + k] || ''); if (c.indexOf('J:') === 0) s += c.slice(2); }
+  for (var k = 1; k <= CONFIG.MORCEAUX; k++) { var c = String(t['j' + k] || ''); if (c.indexOf('J:') === 0) s += c.slice(2); }
   return JSON.parse(s || '{}');
+}
+/* Traductions : rangées avec chaque arrêt (a.t.en = { nom, texte, h }) pour suivre l'arrêt quand on le déplace ;
+   h = empreinte du texte d'origine au moment de la traduction (sert à signaler « à mettre à jour »). */
+function tradArret_(t, langues) {
+  var out = {};
+  langues.forEach(function (c) {
+    var x = t && t[c]; if (!x) return;
+    var o = { nom: texte_(x.nom, 120), texte: texte_(x.texte, CONFIG.MAX_TEXTE), h: texte_(x.h, 16) };
+    if (o.nom || o.texte) out[c] = o;
+  });
+  return out;
+}
+function languesPretes_(c) {
+  var arrets = c.arrets || [];
+  return (c.langues || []).filter(function (code) {
+    var tt = (c.t || {})[code] || {};
+    if (!arrets.length || (c.intro && !tt.intro) || (c.fin && !tt.fin)) return false;
+    return arrets.every(function (a) { return !a.texte || !!((a.t || {})[code] || {}).texte; });
+  });
+}
+/* Photos : la liste d'un arrêt ne contient que des identifiants ; les images sont dans un dossier Drive privé. */
+function idsPhotos_(v) {
+  var out = [];
+  (Array.isArray(v) ? v : []).forEach(function (x) { x = String(x); if (/^[a-z0-9]{12}$/.test(x) && out.indexOf(x) < 0 && out.length < CONFIG.PHOTOS_PAR_ARRET) out.push(x); });
+  return out;
+}
+/* Vidéo : seulement un lien YouTube ou Vimeo, réécrit sous une forme sûre */
+function video_(v) {
+  var s = String(v || '').trim(), m;
+  if ((m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/.exec(s))) return 'https://youtu.be/' + m[1];
+  if ((m = /^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{6,12})(?:[?#\/].*)?$/.exec(s))) return 'https://vimeo.com/' + m[1];
+  return '';
 }
 function nettoyerTour_(src) {
   src = src || {};
+  var langue = /^[a-z]{2}$/.test(String(src.langue || '')) ? String(src.langue) : 'fr', langues = [];
+  (Array.isArray(src.langues) ? src.langues : []).forEach(function (c) {
+    c = String(c); if (/^[a-z]{2}$/.test(c) && c !== langue && langues.indexOf(c) < 0 && langues.length < CONFIG.MAX_LANGUES) langues.push(c);
+  });
+  var tt = {};
+  langues.forEach(function (c) {
+    var x = (src.t && src.t[c]) || {};
+    tt[c] = { titre: texte_(x.titre, 120), intro: texte_(x.intro, CONFIG.MAX_TEXTE), fin: texte_(x.fin, CONFIG.MAX_TEXTE), h: texte_(x.h, 120), relu: !!x.relu };
+  });
   var arrets = (Array.isArray(src.arrets) ? src.arrets : []).slice(0, CONFIG.MAX_ARRETS).map(function (a, i) {
     var lat = Number(a.lat), lon = Number(a.lon);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw err_('arret', 'Position d\'un arrêt non valide.');
     return { id: 'a' + (i + 1), nom: texte_(a.nom, 120) || ('Arrêt ' + (i + 1)), lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5,
-      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE) };
+      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), video: video_(a.video), son: /^[a-z0-9]{12}$/.test(String(a.son || '')) ? String(a.son) : '' };
   });
   var trace = (Array.isArray(src.trace) ? src.trace : []).slice(0, CONFIG.MAX_TRACE).map(function (p) {
     return [Math.round(Number(p[0]) * 1e5) / 1e5, Math.round(Number(p[1]) * 1e5) / 1e5];
   }).filter(function (p) { return isFinite(p[0]) && isFinite(p[1]); });
   return {
     titre: texte_(src.titre, 120) || 'Tour sans titre', ville: texte_(src.ville, 80),
-    langue: /^[a-z]{2}$/.test(String(src.langue || '')) ? String(src.langue) : 'fr',
+    langue: langue, langues: langues, t: tt,
     mode: src.mode === 'voiture' ? 'voiture' : 'pied',
     intro: texte_(src.intro, CONFIG.MAX_TEXTE), fin: texte_(src.fin, CONFIG.MAX_TEXTE),
     arrets: arrets, trace: trace
@@ -176,7 +226,7 @@ function nettoyerTour_(src) {
 }
 function resume_(t) {
   var c = contenu_(t);
-  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr' };
+  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr', langues: c.langues || [] };
 }
 function monTour_(g, id) {
   var t = lire_('Tours').filter(function (x) { return String(x.id) === String(id) && String(x.email) === String(g.email); })[0];
@@ -187,9 +237,9 @@ function toursLister_(req) {
   var g = session_(req);
   var tours = lire_('Tours').filter(function (x) { return String(x.email) === String(g.email); }).map(resume_);
   tours.sort(function (a, b) { return b.maj - a.maj; });
-  return { guide: guidePublic_(g), tours: tours, quota: quota_(g) };
+  return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun', vente: reglage_('paiement_fournisseur') !== 'aucun' } };
 }
-function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c }; }
+function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c, photos: comptePhotos_(t.id) }; }
 function tourEnregistrer_(req) {
   var g = session_(req), src = req.tour || {}, c = nettoyerTour_(src), t = maintenant_(), publie = !!src.publie, ligne;
   var tous = lire_('Tours');
@@ -200,6 +250,9 @@ function tourEnregistrer_(req) {
     var autres = tous.filter(function (x) { return String(x.email) === String(g.email) && x.publie && (!ligne || String(x.id) !== String(ligne.id)); }).length;
     if (String(g.offre) !== 'abonne' && autres >= CONFIG.TOURS_PUBLIES_GRATUIT) throw err_('limite_tours', 'L\'offre gratuite permet un seul tour publié.');
   }
+  var miennes = {};   /* un arrêt ne peut montrer que des photos déposées pour ce tour */
+  if (ligne) lire_('Medias').forEach(function (m) { if (String(m.tour) === String(ligne.id)) miennes[String(m.id)] = String(m.type) === 'son' ? 'son' : 'photo'; });
+  c.arrets.forEach(function (a) { a.photos = a.photos.filter(function (x) { return miennes[x] === 'photo'; }); if (miennes[a.son] !== 'son') a.son = ''; });
   var champs = decouper_(JSON.stringify(c));
   if (!ligne) {
     var id; do { id = hasard_(8, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (x) { return String(x.id) === id; }));
@@ -217,6 +270,9 @@ function tourEnregistrer_(req) {
 function tourSupprimer_(req) {
   var g = session_(req), t = monTour_(g, req.id);
   lire_('Codes').filter(function (c) { return String(c.tour) === String(t.id) && !c.annule; }).forEach(function (c) { c.annule = 1; ecrire_('Codes', c); });
+  var medias = lire_('Medias').filter(function (m) { return String(m.tour) === String(t.id); });
+  medias.forEach(function (m) { try { DriveApp.getFileById(String(m.fichier)).setTrashed(true); } catch (e) {} });
+  supprimer_('Medias', medias);
   supprimer_('Tours', [monTour_(g, req.id)]);
   return {};
 }
@@ -279,7 +335,7 @@ function nomGuide_(email) {
 }
 function tourInfo_(req) {
   var t = tourPublie_(req.tour), c = contenu_(t);
-  return { titre: c.titre, ville: c.ville, langue: c.langue, mode: c.mode, guide: nomGuide_(t.email), arrets: (c.arrets || []).map(function (a) { return a.nom; }) };
+  return { titre: c.titre, ville: c.ville, langue: c.langue, langues: [c.langue].concat(languesPretes_(c)), mode: c.mode, guide: nomGuide_(t.email), arrets: (c.arrets || []).map(function (a) { return a.nom; }) };
 }
 function tourOuvrir_(req) {
   var id = String(req.tour || ''), code = normaliserCode_(req.code), appareil = texte_(req.appareil, 64), t = maintenant_();
@@ -307,10 +363,253 @@ function tourApercu_(req) {
   return { tour: contenu, guide: String(g.nom || ''), fin: 0, apercu: true };
 }
 
+/* ---------- photos ---------- */
+function dossierMedias_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('DOSSIER_MEDIAS');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var d = DriveApp.createFolder('Audioguides – photos des guides (privé)');
+  p.setProperty('DOSSIER_MEDIAS', d.getId());
+  return d;
+}
+function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour) && String(m.type) !== 'son'; }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
+function photoAjouter_(req) {
+  var g = session_(req), tr = monTour_(g, req.tour), octets;
+  try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
+  if (octets.length < 100 || octets[0] !== -1 || octets[1] !== -40 || octets[2] !== -1) throw err_('photo', 'Cette image n\'est pas une photo JPEG valide.');
+  if (octets.length > CONFIG.PHOTO_MAX_OCTETS) throw err_('photo', 'Cette photo est trop lourde.');
+  var c = comptePhotos_(tr.id);
+  if (c.prises >= c.limite) throw err_('limite_photos', 'Ce tour a atteint ses ' + c.limite + ' photos.');
+  var tous = lire_('Medias'), id;
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(octets, 'image/jpeg', tr.id + '-' + id + '.jpg'));
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId(), type: 'photo', mime: 'image/jpeg' });
+  return { id: id, photos: comptePhotos_(tr.id) };
+}
+/* Enregistrement de la voix du guide pour un arrêt (formats produits par les téléphones : MP4 ou WebM) */
+function sonAjouter_(req) {
+  var g = session_(req), tr = monTour_(g, req.tour), o, mime = '';
+  try { o = Utilities.base64Decode(String(req.audio || '')); } catch (e) { o = []; }
+  if (o.length > 12 && o[4] === 102 && o[5] === 116 && o[6] === 121 && o[7] === 112) mime = 'audio/mp4';
+  else if (o.length > 12 && o[0] === 26 && o[1] === 69 && o[2] === -33 && o[3] === -93) mime = 'audio/webm';
+  if (!mime || o.length < 500) throw err_('son', 'Cet enregistrement n\'a pas un format reconnu.');
+  if (o.length > CONFIG.SON_MAX_OCTETS) throw err_('son', 'Cet enregistrement est trop long.');
+  var tous = lire_('Medias'), id;
+  if (tous.filter(function (m) { return String(m.tour) === String(tr.id) && String(m.type) === 'son'; }).length >= CONFIG.MAX_ARRETS + 10) throw err_('son', 'Trop d\'enregistrements pour ce tour. Supprimez-en avant d\'en ajouter.');
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(o, mime, tr.id + '-' + id + (mime === 'audio/mp4' ? '.m4a' : '.webm')));
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: o.length, cree: maintenant_(), fichier: f.getId(), type: 'son', mime: mime });
+  return { id: id, mime: mime };
+}
+function photoSupprimer_(req) {
+  var g = session_(req);
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(req.id) && String(x.email) === String(g.email); })[0];
+  if (!m) throw err_('introuvable', 'Photo introuvable.');
+  try { DriveApp.getFileById(String(m.fichier)).setTrashed(true); } catch (e) {}
+  supprimer_('Medias', [m]);
+  return { photos: comptePhotos_(m.tour) };
+}
+/* Une photo n'est remise qu'au guide du tour, ou à un téléphone déjà entré avec un code encore valable */
+function photoLire_(req) {
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(req.id); })[0], t = maintenant_();
+  if (req.jeton) {
+    var g = session_(req);
+    if (!m || String(m.email) !== String(g.email)) throw err_('introuvable', 'Photo introuvable.');
+  } else {
+    var tr = tourPublie_(req.tour), code = normaliserCode_(req.code), appareil = texte_(req.appareil, 64);
+    var c = lire_('Codes').filter(function (x) { return String(x.code) === code && String(x.tour) === String(tr.id); })[0];
+    if (!code || !c || c.annule) throw err_('code', 'Code incorrect.');
+    var premier = Number(c.premier) || 0;
+    if (!premier || t > premier + Number(c.heures) * 3600000) throw err_('expire', 'Ce code a expiré.');
+    if (!lire_('Acces').some(function (a) { return String(a.code) === code && String(a.appareil) === appareil; })) throw err_('code', 'Code incorrect.');
+    if (!m || String(m.tour) !== String(tr.id)) throw err_('introuvable', 'Photo introuvable.');
+  }
+  var donnees = Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes());
+  return String(m.type) === 'son' ? { mime: String(m.mime), audio: donnees } : { mime: 'image/jpeg', image: donnees };
+}
+
+/* ---------- administration : réglages ---------- */
+function admins_() {
+  var p = PropertiesService.getScriptProperties().getProperty('ADMINS');
+  return (p ? p.split(',') : CONFIG.ADMINS_INITIAUX).map(function (x) { return String(x).trim().toLowerCase(); }).filter(function (x) { return x; });
+}
+function estAdmin_(g) { return admins_().indexOf(String(g.email).toLowerCase()) >= 0; }
+function admin_(req) { var g = session_(req); if (!estAdmin_(g)) throw err_('interdit', 'Réservé à l\'administrateur.'); return g; }
+var REGLAGES = {
+  voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } },
+  paiement_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || PAIEMENTS.hasOwnProperty(v); } }
+};
+function reglage_(cle) {
+  var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0], v = l ? String(l.valeur) : '';
+  return REGLAGES[cle].valide(v) ? v : REGLAGES[cle].defaut;
+}
+function reglageEcrire_(cle, valeur, g) {
+  var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0];
+  if (l) { l.valeur = valeur; l.maj = maintenant_(); l.par = g.email; ecrire_('Reglages', l); }
+  else ajouter_('Reglages', { cle: cle, valeur: valeur, maj: maintenant_(), par: g.email });
+}
+
+/* ---------- voix professionnelles : un fournisseur = une entrée ci-dessous ----------
+   Les clés ne sont jamais dans le code ni dans la feuille : propriétés du script uniquement.
+   prix = dollars par million de caractères, relevé indicatif du 27/12/2026 (à revérifier chez le fournisseur). */
+var LANGUES_VOIX = ['fr', 'en', 'es', 'de', 'it', 'pt', 'nl', 'ru'];
+var VOIX = {
+  google: {
+    nom: 'Google Chirp 3 HD', prix: 30, cles: ['CLE_GOOGLE_TTS'],
+    voix: { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', nl: 'nl-NL', ru: 'ru-RU' },
+    demande: function (texte, langue, p) {
+      var loc = this.voix[langue];
+      return { url: 'https://texttospeech.googleapis.com/v1/text:synthesize', json64: 'audioContent',
+        options: { method: 'post', contentType: 'application/json', headers: { 'X-Goog-Api-Key': p.CLE_GOOGLE_TTS },
+          payload: JSON.stringify({ input: { text: texte }, voice: { languageCode: loc, name: loc + '-Chirp3-HD-' + (p.VOIX_GOOGLE || 'Aoede') }, audioConfig: { audioEncoding: 'MP3' } }) } };
+    }
+  },
+  azure: {
+    nom: 'Azure Neural', prix: 15, cles: ['CLE_AZURE_TTS', 'REGION_AZURE_TTS'],
+    voix: { fr: 'fr-FR-DeniseNeural', en: 'en-GB-SoniaNeural', es: 'es-ES-ElviraNeural', de: 'de-DE-KatjaNeural', it: 'it-IT-ElsaNeural', pt: 'pt-BR-FranciscaNeural', nl: 'nl-NL-FennaNeural', ru: 'ru-RU-SvetlanaNeural' },
+    demande: function (texte, langue, p) {
+      var v = this.voix[langue], loc = v.slice(0, 5);
+      if (!/^[a-z0-9]+$/.test(String(p.REGION_AZURE_TTS))) throw err_('voix', 'La région Azure (REGION_AZURE_TTS) n\'est pas valide.');
+      return { url: 'https://' + p.REGION_AZURE_TTS + '.tts.speech.microsoft.com/cognitiveservices/v1',
+        options: { method: 'post', contentType: 'application/ssml+xml', headers: { 'Ocp-Apim-Subscription-Key': p.CLE_AZURE_TTS, 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3' },
+          payload: '<speak version="1.0" xml:lang="' + loc + '"><voice name="' + v + '">' + xml_(texte) + '</voice></speak>' } };
+    }
+  },
+  elevenlabs: { nom: 'ElevenLabs Multilingual v2', prix: 80, cles: ['CLE_ELEVENLABS'], modele: 'eleven_multilingual_v2', voix: null, demande: demandeEleven_ },
+  elevenlabs_flash: { nom: 'ElevenLabs Flash v2.5', prix: 40, cles: ['CLE_ELEVENLABS'], modele: 'eleven_flash_v2_5', voix: null, demande: demandeEleven_ }
+};
+function demandeEleven_(texte, langue, p) {
+  var voix = String(p.VOIX_ELEVENLABS || '21m00Tcm4TlvDq8ikWAM');
+  if (!/^[A-Za-z0-9]{10,40}$/.test(voix)) throw err_('voix', 'L\'identifiant de voix ElevenLabs (VOIX_ELEVENLABS) n\'est pas valide.');
+  return { url: 'https://api.elevenlabs.io/v1/text-to-speech/' + voix + '?output_format=mp3_44100_128',
+    options: { method: 'post', contentType: 'application/json', headers: { 'xi-api-key': p.CLE_ELEVENLABS },
+      payload: JSON.stringify({ text: texte, model_id: this.modele, language_code: this.modele === 'eleven_flash_v2_5' ? langue : undefined }) } };
+}
+function xml_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); }
+function proprietesVoix_(f) {
+  var sp = PropertiesService.getScriptProperties(), p = {}, manque = [];
+  f.cles.forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; else manque.push(k); });
+  ['VOIX_GOOGLE', 'VOIX_ELEVENLABS'].forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; });
+  return { p: p, manque: manque };
+}
+/* Coupe un long texte en morceaux, en fin de phrase quand c'est possible */
+function morceaux_(texte, max) {
+  var out = [], reste = String(texte).trim();
+  while (reste.length > max) {
+    var bout = reste.slice(0, max), i = Math.max(bout.lastIndexOf('. '), bout.lastIndexOf('! '), bout.lastIndexOf('? '), bout.lastIndexOf('\n'));
+    if (i < max / 3) i = bout.lastIndexOf(' ');
+    if (i < max / 3) i = max - 1;
+    out.push(reste.slice(0, i + 1).trim()); reste = reste.slice(i + 1).trim();
+  }
+  if (reste) out.push(reste);
+  return out;
+}
+/* Texte -> MP3 (base64) avec le fournisseur demandé. Ne touche pas à la feuille. */
+function synthese_(id, texte, langue) {
+  var f = VOIX[id];
+  if (!VOIX.hasOwnProperty(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
+  if (LANGUES_VOIX.indexOf(langue) < 0) throw err_('voix', 'Langue non proposée pour la voix professionnelle.');
+  var pr = proprietesVoix_(f);
+  if (pr.manque.length) throw err_('cle', 'Clé manquante pour ' + f.nom + ' : ' + pr.manque.join(', ') + '.');
+  var octets = [];
+  morceaux_(texte, CONFIG.VOIX_MORCEAU).forEach(function (m) {
+    var d = f.demande(m, langue, pr.p); d.options.muteHttpExceptions = true;
+    var r = UrlFetchApp.fetch(d.url, d.options), code = r.getResponseCode();
+    if (code !== 200) throw err_('voix', f.nom + ' a refusé la demande (code ' + code + ').', { detail: texte_(r.getContentText(), 200) });
+    var bloc = d.json64 ? Utilities.base64Decode(String(JSON.parse(r.getContentText())[d.json64] || '')) : r.getContent();
+    if (!bloc || !bloc.length) throw err_('voix', f.nom + ' n\'a renvoyé aucun son.');
+    for (var i = 0; i < bloc.length; i++) octets.push(bloc[i]);
+  });
+  return { mime: 'audio/mpeg', audio: Utilities.base64Encode(octets) };
+}
+function fournisseursPublics_() {
+  return Object.keys(VOIX).map(function (id) {
+    var f = VOIX[id], pr = proprietesVoix_(f);
+    return { id: id, nom: f.nom, prix: f.prix, pret: !pr.manque.length, manque: pr.manque };
+  });
+}
+/* ---------- prestataires de paiement : un prestataire = une entrée ci-dessous ----------
+   Pour l'instant : choix dans l'administration et vérification de la clé. La vente elle-même n'est pas encore codée.
+   mode « essai » ou « reel » d'après la clé ; verifier = un appel sans effet qui prouve que la clé est acceptée. */
+var PAIEMENTS = {
+  stripe: { nom: 'Stripe', cles: ['CLE_STRIPE'],
+    mode: function (p) { return /^(sk|rk)_live_/.test(p.CLE_STRIPE) ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://api.stripe.com/v1/balance', options: { method: 'get', headers: { Authorization: 'Bearer ' + p.CLE_STRIPE } } }; } },
+  mollie: { nom: 'Mollie', cles: ['CLE_MOLLIE'],
+    mode: function (p) { return /^live_/.test(p.CLE_MOLLIE) ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://api.mollie.com/v2/methods', options: { method: 'get', headers: { Authorization: 'Bearer ' + p.CLE_MOLLIE } } }; } },
+  paypal: { nom: 'PayPal', cles: ['PAYPAL_CLIENT_ID', 'PAYPAL_SECRET'],
+    mode: function (p) { return p.PAYPAL_MODE === 'reel' ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://' + (p.PAYPAL_MODE === 'reel' ? 'api-m' : 'api-m.sandbox') + '.paypal.com/v1/oauth2/token',
+      options: { method: 'post', contentType: 'application/x-www-form-urlencoded', payload: 'grant_type=client_credentials',
+        headers: { Authorization: 'Basic ' + Utilities.base64Encode(p.PAYPAL_CLIENT_ID + ':' + p.PAYPAL_SECRET) } } }; } }
+};
+function proprietesPaiement_(f) {
+  var sp = PropertiesService.getScriptProperties(), p = {}, manque = [];
+  f.cles.forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; else manque.push(k); });
+  var m = sp.getProperty('PAYPAL_MODE'); if (m) p.PAYPAL_MODE = m;
+  return { p: p, manque: manque };
+}
+function paiementsPublics_() {
+  return Object.keys(PAIEMENTS).map(function (id) {
+    var f = PAIEMENTS[id], pr = proprietesPaiement_(f);
+    return { id: id, nom: f.nom, pret: !pr.manque.length, manque: pr.manque, mode: pr.manque.length ? '' : f.mode(pr.p) };
+  });
+}
+function adminReglagesLire_(req) {
+  admin_(req);
+  return { voix: { choisi: reglage_('voix_fournisseur'), fournisseurs: fournisseursPublics_(), langues: LANGUES_VOIX, essaiMax: CONFIG.ESSAI_VOIX_MAX },
+    paiement: { choisi: reglage_('paiement_fournisseur'), fournisseurs: paiementsPublics_() } };
+}
+function adminReglagesEnregistrer_(req) {
+  var g = admin_(req), id, pr;
+  if (req.voix_fournisseur !== undefined) {
+    id = String(req.voix_fournisseur);
+    if (!REGLAGES.voix_fournisseur.valide(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
+    if (id !== 'aucun') { pr = proprietesVoix_(VOIX[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
+    reglageEcrire_('voix_fournisseur', id, g);
+  }
+  if (req.paiement_fournisseur !== undefined) {
+    id = String(req.paiement_fournisseur);
+    if (!REGLAGES.paiement_fournisseur.valide(id)) throw err_('paiement', 'Prestataire de paiement inconnu.');
+    if (id !== 'aucun') { pr = proprietesPaiement_(PAIEMENTS[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
+    reglageEcrire_('paiement_fournisseur', id, g);
+  }
+  return adminReglagesLire_(req);
+}
+/* Vérifie qu'un prestataire accepte la clé installée (aucun paiement n'est créé) */
+function adminPaiementVerifier_(req) {
+  admin_(req);
+  var id = String(req.fournisseur || ''), f = PAIEMENTS[id];
+  if (!PAIEMENTS.hasOwnProperty(id)) throw err_('paiement', 'Prestataire de paiement inconnu.');
+  var pr = proprietesPaiement_(f);
+  if (pr.manque.length) throw err_('cle', 'Clé manquante pour ' + f.nom + ' : ' + pr.manque.join(', ') + '.');
+  var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-paiement') || 0);
+  if (n >= 20) throw err_('trop', 'Trop de vérifications. Réessayez dans une heure.');
+  cache.put('essais-paiement', String(n + 1), 3600);
+  var d = f.verifier(pr.p); d.options.muteHttpExceptions = true;
+  var code = UrlFetchApp.fetch(d.url, d.options).getResponseCode();
+  if (code !== 200) throw err_('paiement', f.nom + ' a refusé la clé (code ' + code + ').');
+  return { nom: f.nom, mode: f.mode(pr.p) };
+}
+/* Essai à l'oreille d'un fournisseur (même s'il n'est pas celui choisi) : texte court, nombre d'essais limité */
+function adminVoixTester_(req) {
+  admin_(req);
+  var texte = texte_(req.texte, CONFIG.ESSAI_VOIX_MAX);
+  if (!texte) throw err_('voix', 'Texte d\'essai vide.');
+  var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-voix') || 0);
+  if (n >= CONFIG.ESSAIS_VOIX_HEURE) throw err_('trop', 'Trop d\'essais de voix. Réessayez dans une heure.');
+  cache.put('essais-voix', String(n + 1), 3600);
+  return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
+}
+
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
   tours_lister: toursLister_, tour_lire: tourLire_, tour_enregistrer: tourEnregistrer_, tour_supprimer: tourSupprimer_,
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
-  tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_
+  tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
+  photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
+  son_ajouter: sonAjouter_, son_supprimer: photoSupprimer_, son_lire: photoLire_,
+  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
 };

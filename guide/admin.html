@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0F766E">
+<title>Administration · audioguides</title>
+<style>
+:root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--fond);color:var(--encre);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:16px 20px 32px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:26px;line-height:1.15}
+h2{margin:8px 0 0;font-size:18px}
+p{margin:0}
+.gris{color:var(--gris);font-size:14px}
+a{color:var(--vertf)}
+button,.btn{font:inherit;min-height:46px;border-radius:10px;border:1px solid var(--bord);background:var(--blanc);color:var(--encre);font-size:15px;font-weight:600;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;cursor:pointer}
+button[disabled]{opacity:.55;cursor:default}
+.rang{display:flex;gap:10px;align-items:center}
+.etire{flex:1;min-width:0}
+label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:6px}
+select,textarea{font:inherit;font-size:16px;color:var(--encre);background:var(--blanc);border:1px solid var(--bord);border-radius:10px;padding:0 14px;min-height:48px;width:100%}
+select,textarea{font-weight:400}
+textarea{padding:12px 14px;line-height:1.45;resize:vertical}
+.carte{background:var(--blanc);border:1px solid var(--ligne);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.carte.choisi{border:2px solid var(--vert);padding:13px}
+.choix{width:100%;min-height:0;border:0;background:none;padding:0;text-align:left;justify-content:flex-start;align-items:flex-start;gap:12px;font-weight:400}
+.choix .rond{width:24px;height:24px;border-radius:999px;border:2px solid var(--bord);flex:none;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.choisi .choix .rond{border-color:var(--vert)}
+.choisi .choix .rond::after{content:"";width:12px;height:12px;border-radius:999px;background:var(--vert)}
+.choix b{display:block;font-size:17px}
+.choix span.d{display:block;font-size:14px;color:var(--gris)}
+.pastille{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.pastille.ok{background:var(--vertc);color:var(--vertf)}
+.pastille.att{background:#FFF3DC;color:#7A4300}
+.msg{min-height:20px;font-size:14px;font-weight:600;color:var(--rouge)}
+.msg.bon{color:var(--vertf)}
+code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-radius:6px;padding:1px 5px;white-space:nowrap;display:inline-block}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="rang"><h1 class="etire">Administration</h1><a class="btn" href="./">Espace guide</a></div>
+  <p class="msg" id="mAcces" role="status"></p>
+
+  <div id="zone" hidden style="display:flex;flex-direction:column;gap:14px">
+    <h2>Voix professionnelle</h2>
+    <p class="gris">Touchez un fournisseur pour l'utiliser : le changement est immédiat pour tous les guides. Les sons déjà créés ne changent pas.</p>
+    <p class="msg bon" id="mChoix" role="status"></p>
+    <div id="liste" role="radiogroup" aria-label="Fournisseur de voix" style="display:flex;flex-direction:column;gap:12px"></div>
+
+    <h2>Essai à l'oreille</h2>
+    <p class="gris">Le bouton « Écouter » de chaque fournisseur lit ce texte, même s'il n'est pas celui utilisé.</p>
+    <div class="carte">
+      <label for="langue">Langue de l'essai<select id="langue"></select></label>
+      <label for="texte">Texte lu<textarea id="texte" rows="6" maxlength="300"></textarea></label>
+    </div>
+
+    <h2>Paiement en ligne</h2>
+    <p class="gris">Touchez un prestataire pour le retenir. La vente en ligne n'est pas encore en service : ce choix prépare la suite, aucun paiement n'est pris pour l'instant.</p>
+    <p class="msg bon" id="mPaiement" role="status"></p>
+    <div id="listeP" role="radiogroup" aria-label="Prestataire de paiement" style="display:flex;flex-direction:column;gap:12px"></div>
+
+    <h2>Clés des fournisseurs</h2>
+    <p class="gris">Une clé se colle dans le script Google : Paramètres du projet, puis Propriétés du script. Elle n'apparaît jamais dans cette page.</p>
+  </div>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CFG = window.GUIDE_CONFIG || {}, API = CFG.API_URL || '/api-local';
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props, enfants) => {
+    const n = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => { if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v); });
+    (enfants || []).forEach((c) => n.appendChild(c));
+    return n;
+  };
+  let jeton = null; try { jeton = localStorage.getItem('guide-jeton'); } catch (e) {}
+  let etat = null, occupe = false, lecteur = null;
+  const LANGUES = { fr: 'Français', en: 'Anglais', es: 'Espagnol', de: 'Allemand', it: 'Italien', pt: 'Portugais', nl: 'Néerlandais', ru: 'Russe' };
+  const ESSAIS = {
+    fr: 'Vous voici devant la fontaine. Regardez les quatre statues : chacune représente un fleuve. Prenez le temps d\'en faire le tour avant de continuer.',
+    en: 'You are now in front of the fountain. Look at the four statues: each one stands for a river. Take your time to walk around it before moving on.',
+    es: 'Ya está delante de la fuente. Mire las cuatro estatuas: cada una representa un río. Tómese su tiempo para rodearla antes de seguir.',
+    de: 'Sie stehen jetzt vor dem Brunnen. Sehen Sie sich die vier Statuen an: Jede steht für einen Fluss. Gehen Sie in Ruhe einmal herum, bevor es weitergeht.',
+    it: 'Eccovi davanti alla fontana. Guardate le quattro statue: ognuna rappresenta un fiume. Fate con calma il giro prima di proseguire.',
+    pt: 'Está agora em frente à fonte. Observe as quatro estátuas: cada uma representa um rio. Dê a volta com calma antes de continuar.',
+    nl: 'U staat nu voor de fontein. Kijk naar de vier beelden: elk beeld stelt een rivier voor. Loop er rustig omheen voordat u verdergaat.',
+    ru: 'Вы стоите перед фонтаном. Посмотрите на четыре статуи: каждая изображает реку. Не спеша обойдите фонтан, прежде чем идти дальше.'
+  };
+  const argent = (n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  async function api(action, p) {
+    try { return await (await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, jeton: jeton }, p || {})) })).json(); }
+    catch (e) { return { ok: false, erreur: 'reseau', message: 'Pas de connexion au serveur. Réessayez dans un instant.' }; }
+  }
+
+  /* Une carte par choix. groupe = 'voix' ou 'paiement' ; action = bouton d'essai du fournisseur. */
+  function carte(groupe, id, nom, detail, f, action) {
+    const choisi = etat[groupe].choisi === id, pret = !f || f.pret;
+    const bas = [];
+    if (f) {
+      bas.push(el('span', { class: 'pastille ' + (pret && f.mode !== 'reel' ? 'ok' : 'att'), text: !pret ? 'Clé manquante' : (f.mode === 'reel' ? 'Clé installée · mode réel' : f.mode === 'essai' ? 'Clé installée · mode essai' : 'Clé installée') }));
+      bas.push(el('span', { class: 'etire' }));
+      bas.push(el('button', Object.assign({ text: action.texte, 'aria-label': action.texte + ' : ' + nom, onclick: (e) => action.faire(id, nom, e.currentTarget) }, pret ? {} : { disabled: '' })));
+    }
+    const c = el('div', { class: 'carte' + (choisi ? ' choisi' : '') }, [
+      el('button', Object.assign({ class: 'choix', role: 'radio', 'aria-checked': String(choisi), onclick: () => choisir(groupe, id, nom) }, pret ? {} : { disabled: '' }), [
+        el('span', { class: 'rond' }),
+        el('span', { class: 'etire' }, [el('b', { text: nom }), el('span', { class: 'd', text: detail })])
+      ])
+    ]);
+    if (choisi) c.firstChild.lastChild.appendChild(el('span', { class: 'pastille ok', style: 'display:inline-block;margin-top:6px', text: groupe === 'voix' ? 'Utilisé en ce moment' : 'Retenu' }));
+    if (f && !pret) {
+      const p = el('p', { class: 'gris' }, [document.createTextNode('À ajouter dans les propriétés du script :'), el('br')]);
+      f.manque.forEach((k, i) => { if (i) p.appendChild(document.createTextNode(' ')); p.appendChild(el('code', { text: k })); });
+      c.appendChild(p);
+    }
+    if (bas.length) c.appendChild(el('div', { class: 'rang' }, bas));
+    return c;
+  }
+  const DETAIL_PAIEMENT = { stripe: 'Cartes et portefeuilles. Reversement aux guides par Stripe Connect.', mollie: 'Cartes et moyens de paiement européens. Partage des paiements à demander à Mollie.', paypal: 'Paiement par compte PayPal ou par carte.' };
+  function dessiner() {
+    const l = $('liste'); l.textContent = '';
+    l.appendChild(carte('voix', 'aucun', 'Voix du téléphone seulement', 'Gratuit. La voix professionnelle n\'est pas proposée aux guides.', null));
+    etat.voix.fournisseurs.forEach((f) => l.appendChild(carte('voix', f.id, f.nom,
+      f.prix + ' $ par million de caractères, soit environ ' + argent(f.prix * 1500 / 1e6) + ' $ pour un arrêt de 1 500 caractères (prix indicatif)', f, { texte: 'Écouter', faire: ecouter })));
+    const lp = $('listeP'); lp.textContent = '';
+    lp.appendChild(carte('paiement', 'aucun', 'Pas de vente en ligne', 'Les guides partagent leurs tours avec des codes, sans paiement sur le site.', null));
+    etat.paiement.fournisseurs.forEach((f) => lp.appendChild(carte('paiement', f.id, f.nom, DETAIL_PAIEMENT[f.id] || '', f, { texte: 'Vérifier la clé', faire: verifier })));
+  }
+  const msg = (groupe) => $(groupe === 'voix' ? 'mChoix' : 'mPaiement');
+  async function choisir(groupe, id, nom) {
+    if (occupe || etat[groupe].choisi === id) return;
+    const m = msg(groupe); occupe = true; m.className = 'msg bon'; m.textContent = 'Enregistrement…';
+    const r = await api('admin_reglages_enregistrer', groupe === 'voix' ? { voix_fournisseur: id } : { paiement_fournisseur: id });
+    occupe = false;
+    if (!r.ok) { m.className = 'msg'; m.textContent = r.message; return; }
+    etat = r; dessiner();
+    if (groupe === 'voix') m.textContent = id === 'aucun' ? 'Enregistré : voix du téléphone seulement.' : 'Enregistré : les guides utilisent maintenant ' + nom + '.';
+    else m.textContent = id === 'aucun' ? 'Enregistré : pas de vente en ligne.' : 'Enregistré : prestataire de paiement ' + nom + '.';
+  }
+  async function verifier(id, nom, bouton) {
+    const m = msg('paiement'); bouton.disabled = true; bouton.textContent = 'Vérification…';
+    const r = await api('admin_paiement_verifier', { fournisseur: id });
+    bouton.disabled = false; bouton.textContent = 'Vérifier la clé';
+    m.className = r.ok ? 'msg bon' : 'msg';
+    m.textContent = r.ok ? nom + ' accepte la clé (' + (r.mode === 'reel' ? 'mode réel' : 'mode essai') + ').' : r.message;
+  }
+  async function ecouter(id, nom, bouton) {
+    if (lecteur) { lecteur.pause(); lecteur = null; }
+    const texte = $('texte').value.trim();
+    if (!texte) { $('mChoix').className = 'msg'; $('mChoix').textContent = 'Écrivez un texte à lire.'; return; }
+    bouton.disabled = true; bouton.textContent = 'Création du son…';
+    const r = await api('admin_voix_tester', { fournisseur: id, langue: $('langue').value, texte: texte });
+    bouton.disabled = false; bouton.textContent = 'Écouter';
+    if (!r.ok) { $('mChoix').className = 'msg'; $('mChoix').textContent = r.message + (r.info && r.info.detail ? ' Réponse : ' + r.info.detail : ''); return; }
+    $('mChoix').className = 'msg bon'; $('mChoix').textContent = 'Essai : ' + nom + ', ' + LANGUES[$('langue').value].toLowerCase() + '.';
+    lecteur = new Audio('data:' + r.mime + ';base64,' + r.audio);
+    lecteur.play().catch(() => { $('mChoix').className = 'msg'; $('mChoix').textContent = 'Le son n\'a pas pu être lu sur cet appareil.'; });
+  }
+
+  async function demarrer() {
+    if (!CFG.API_URL && !/^(localhost|127\.)/.test(location.hostname)) { $('mAcces').textContent = 'L\'administration sera active quand le serveur sera installé.'; return; }
+    if (!jeton) { $('mAcces').textContent = 'Connectez-vous d\'abord dans l\'espace guide, puis revenez ici.'; return; }
+    const r = await api('admin_reglages_lire');
+    if (!r.ok) { $('mAcces').textContent = r.erreur === 'session' ? 'Connectez-vous d\'abord dans l\'espace guide, puis revenez ici.' : r.message; return; }
+    etat = r;
+    etat.voix.langues.forEach((k) => $('langue').appendChild(el('option', { value: k, text: LANGUES[k] || k })));
+    $('texte').maxLength = etat.voix.essaiMax; $('texte').value = ESSAIS.fr;
+    $('langue').onchange = () => { if (Object.values(ESSAIS).includes($('texte').value.trim()) || !$('texte').value.trim()) $('texte').value = ESSAIS[$('langue').value] || ''; };
+    dessiner(); $('zone').hidden = false;
+  }
+  demarrer();
+})();
+</script>
+</body>
+</html>

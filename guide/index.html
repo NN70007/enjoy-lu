@@ -8,6 +8,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
+<script src="lib/ecrans-langues.js"></script>
+<script src="lib/ecrans.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -60,6 +62,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 .codel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--fond);border-radius:10px}
 .codel b{font-size:17px;letter-spacing:2px}
 .bas{margin-top:auto}
+[hidden]{display:none!important}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 </head>
@@ -81,7 +84,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <button class="sombre" type="submit" id="bCode">Entrer</button>
       <div class="msg" id="mCode" role="alert"></div>
     </form>
-    <p class="petit bas" style="text-align:center">Premier tour gratuit. Aucune carte bancaire demandée.</p>
+    <select class="lEcrans" id="lEcrans1" aria-label="Langue des écrans" translate="no" style="margin-top:auto;align-self:center;width:auto"></select>
+    <p class="petit" style="text-align:center">Premier tour gratuit. Aucune carte bancaire demandée.</p>
   </div>
 </section>
 
@@ -98,6 +102,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <label for="nomGuide">Votre nom, tel que vos clients le verront<input type="text" id="nomGuide" maxlength="80" placeholder="Prénom Nom"></label>
       <div class="msg bon" id="mNom"></div>
     </div>
+    <div class="carte"><label for="lEcrans2">Langue de mes écrans<select id="lEcrans2" class="lEcrans" translate="no"></select></label></div>
+    <a class="btn" id="lAdmin" href="admin.html" style="display:none">Administration</a>
     <div class="carte bas">
       <h2>Offre gratuite</h2>
       <p class="gris">1 tour publié, 5 places offertes par mois (codes clients et de groupe).</p>
@@ -122,12 +128,13 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   <div class="pad">
     <div id="lArrets" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="rang"><span class="petit etire" id="eSauve">Enregistré automatiquement</span><span class="petit" id="eDist"></span></div>
+    <button id="bLangues" style="justify-content:space-between"><span>Langues proposées aux visiteurs</span><span class="petit" id="nLangues"></span></button>
     <details class="carte">
       <summary style="font-weight:600;min-height:28px;cursor:pointer">Réglages du tour</summary>
       <label for="tTitre">Titre<input type="text" id="tTitre" maxlength="120"></label>
       <label for="tVille">Ville<input type="text" id="tVille" maxlength="80"></label>
       <div class="rang">
-        <label class="etire" for="tLangue">Langue<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option></select></label>
+        <label class="etire" for="tLangue">J'écris en<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="ru">Русский</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option></select></label>
         <label class="etire" for="tMode">Parcours<select id="tMode"><option value="pied">À pied</option><option value="voiture">En voiture</option></select></label>
       </div>
       <label for="tIntro">Mot d'accueil (lu au départ)<textarea id="tIntro" rows="4" maxlength="6000"></textarea></label>
@@ -144,6 +151,31 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
+<!-- 3a. Langues -->
+<section class="vue" id="vLangues" hidden>
+  <div class="barre"><button class="retour" id="bRetourEdL" aria-label="Retour au tour">‹</button><h1>Langues</h1></div>
+  <div class="pad">
+    <p class="gris" id="lOrigine"></p>
+    <div id="lLangues" style="display:flex;flex-direction:column;gap:12px"></div>
+    <form class="carte" id="fLangue">
+      <label for="nLangue">Ajouter une langue<select id="nLangue"></select></label>
+      <button type="submit">Ajouter</button>
+      <p class="petit">Vous écrivez la traduction vous-même, arrêt par arrêt. La traduction automatique arrive dans une prochaine étape.</p>
+    </form>
+    <p class="petit">Une langue est proposée aux visiteurs dès que tous ses textes sont traduits. Le visiteur choisit sa langue à l'ouverture.</p>
+  </div>
+</section>
+
+<!-- 3b. Traduction d'une langue -->
+<section class="vue" id="vTrad" hidden>
+  <div class="barre"><button class="retour" id="bRetourLangues" aria-label="Retour aux langues">‹</button><h1 id="trTitre"></h1><span class="petit" id="trSauve"></span></div>
+  <div class="pad">
+    <div id="lTrad" style="display:flex;flex-direction:column;gap:12px"></div>
+    <label class="carte" style="flex-direction:row;align-items:center;gap:12px" for="trRelu"><input type="checkbox" id="trRelu"><span>J'ai relu cette langue</span></label>
+    <button class="plein" id="bTradOk">Terminé</button>
+  </div>
+</section>
+
 <!-- 4. Un arrêt -->
 <section class="vue" id="vArret" hidden>
   <div class="barre"><button class="retour" id="bRetourEd" aria-label="Retour au tour">‹</button><h1 id="aTitre"></h1></div>
@@ -151,6 +183,35 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <label for="aNom">Nom du lieu<input type="text" id="aNom" maxlength="120"></label>
     <label for="aTexte">Ce que le visiteur entend<textarea id="aTexte" rows="9" maxlength="6000" placeholder="Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier."></textarea></label>
     <p class="petit" id="aCompte"></p>
+    <div class="carte">
+      <div class="rang"><h2 class="etire">Voix</h2><span class="pastille ok" id="vxEtat"></span></div>
+      <p class="petit" id="vxAide"></p>
+      <div id="vxPret"><button type="button" id="vxEnr" style="width:100%">Enregistrer ma voix</button></div>
+      <div id="vxEnCours" class="rang" hidden><span class="etire" id="vxTemps" role="status" style="font-weight:600;color:var(--rouge)"></span><button type="button" class="sombre" id="vxStop">Arrêter</button></div>
+      <div id="vxEcoute" hidden style="display:flex;flex-direction:column;gap:10px">
+        <audio id="vxAudio" controls style="width:100%"></audio>
+        <div class="rang"><button type="button" class="etire" id="vxRefaire">Recommencer</button><button type="button" class="plein etire" id="vxGarder">Garder</button></div>
+      </div>
+      <div id="vxGarde" hidden style="display:flex;flex-direction:column;gap:10px">
+        <audio id="vxAudio2" controls style="width:100%"></audio>
+        <div class="rang"><button type="button" class="etire" id="vxRefaire2">Recommencer</button><button type="button" class="danger etire" id="vxSuppr">Supprimer</button></div>
+      </div>
+      <div class="msg" id="vxMsg" role="alert"></div>
+    </div>
+    <div class="carte">
+      <div class="rang"><h2 class="etire">Photos</h2><span class="petit" id="phCompte"></span></div>
+      <div id="phGrille" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+      <button type="button" id="phAjout">Ajouter des photos</button>
+      <input type="file" id="phFichier" accept="image/*" multiple hidden>
+      <p class="petit">Vos photos sont allégées automatiquement avant l'envoi. Le visiteur les voit en arrivant devant le lieu.</p>
+      <p class="petit" id="phTour"></p>
+      <div class="msg" id="phMsg" role="alert"></div>
+    </div>
+    <div class="carte">
+      <label for="aVideo">Vidéo (facultatif)<input type="text" id="aVideo" inputmode="url" autocomplete="off" placeholder="Collez un lien YouTube ou Vimeo"></label>
+      <p class="petit">Mettez votre vidéo sur YouTube en « non répertoriée », puis collez son lien ici. Elle se lit seulement avec du réseau.</p>
+      <div class="msg" id="vidMsg" role="alert"></div>
+    </div>
     <div>
       <div class="rang" style="justify-content:space-between"><label for="aRayon" style="flex-direction:row">Distance de déclenchement</label><span class="gris" id="aRayonTxt"></span></div>
       <input type="range" id="aRayon" min="15" max="150" step="5">
@@ -234,6 +295,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     return n;
   };
   let jeton = stock.get('guide-jeton'), guide = null, tours = [], quota = null;
+  let photosTour = null; const vignettes = {};
   let tour = null, arretCourant = -1, type = 'client', places = 10, heures = 72, codeGroupe = null, minuterie = null;
 
   /* ---------- serveur ---------- */
@@ -244,7 +306,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (!r.ok && r.erreur === 'session') { jeton = null; stock.del('guide-jeton'); montrer('vConnexion'); }
     return r;
   }
-  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vArret', 'vPartage', 'vGroupe'];
+  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vLangues', 'vTrad', 'vArret', 'vPartage', 'vGroupe'];
   function montrer(id) {
     VUES.forEach((v) => { $(v).hidden = v !== id; });
     window.scrollTo(0, 0);
@@ -279,6 +341,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (!r.ok) { if (r.erreur !== 'session') { montrer('vConnexion'); $('mEmail').textContent = r.message; } return; }
     guide = r.guide; tours = r.tours; quota = r.quota;
     $('nomGuide').value = guide.nom || '';
+    $('lAdmin').style.display = guide.admin ? '' : 'none';
     const l = $('lTours'); l.textContent = '';
     if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
     tours.forEach((t) => {
@@ -308,7 +371,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function ouvrirTour(id, vue) {
     const r = await api('tour_lire', { id: id });
     if (!r.ok) return;
-    tour = r.tour;
+    tour = r.tour; photosTour = r.photos || null;
     if (vue === 'vPartage') ouvrirPartage(); else ouvrirEditeur();
   }
 
@@ -325,7 +388,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     montrer('vEditeur'); initCarte();
     $('tTitre').value = tour.titre; $('tVille').value = tour.ville || ''; $('tLangue').value = tour.langue || 'fr'; $('tMode').value = tour.mode || 'pied';
     $('tIntro').value = tour.intro || ''; $('tFin').value = tour.fin || '';
-    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement';
+    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement'; majNLangues();
     dessiner(true);
   }
   function dessiner(cadrer) {
@@ -398,11 +461,11 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function sauverMaintenant() {
     clearTimeout(tSauve);
     const r = await api('tour_enregistrer', { tour: tour });
-    $('eSauve').textContent = r.ok ? 'Enregistré' : (r.message || 'Enregistrement impossible');
+    $('eSauve').textContent = $('trSauve').textContent = r.ok ? 'Enregistré' : (r.message || 'Enregistrement impossible');
     return r;
   }
   [['tTitre', 'titre'], ['tVille', 'ville'], ['tLangue', 'langue'], ['tIntro', 'intro'], ['tFin', 'fin']].forEach(([id, k]) => {
-    $(id).addEventListener('input', () => { tour[k] = $(id).value; if (k === 'titre') $('eTitre').textContent = tour.titre; sauver(); });
+    $(id).addEventListener('input', () => { tour[k] = $(id).value; if (k === 'titre') $('eTitre').textContent = tour.titre; if (k === 'langue') { tour.langues = (tour.langues || []).filter((x) => x !== tour.langue); majNLangues(); } sauver(); });
   });
   $('tMode').addEventListener('change', () => { tour.mode = $('tMode').value; tracer(); sauver(); });
   $('fVille').addEventListener('submit', async (e) => {
@@ -423,6 +486,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     arretCourant = i; const a = tour.arrets[i];
     $('aTitre').textContent = 'Arrêt ' + (i + 1);
     $('aNom').value = a.nom; $('aTexte').value = a.texte || ''; $('aRayon').value = Math.min(150, a.rayon || 40);
+    $('aVideo').value = a.video || ''; $('vidMsg').textContent = ''; $('phMsg').textContent = ''; majPhotos(); ouvrirVoix();
     majArret(); montrer('vArret');
   }
   function majArret() {
@@ -433,6 +497,116 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   $('aNom').addEventListener('input', () => { tour.arrets[arretCourant].nom = $('aNom').value; sauver(); });
   $('aTexte').addEventListener('input', () => { tour.arrets[arretCourant].texte = $('aTexte').value; majArret(); sauver(); });
   $('aRayon').addEventListener('input', () => { tour.arrets[arretCourant].rayon = Number($('aRayon').value); majArret(); sauver(); });
+  /* ---------- la voix du guide pour un arrêt ---------- */
+  let enr = null, morceaux = [], sonNeuf = null, tEnr = 0, minEnr = null, abandon = false;
+  function etatVoix(e) {
+    ['vxPret', 'vxEnCours', 'vxEcoute', 'vxGarde'].forEach((id) => { $(id).hidden = id !== e; });
+    $('vxEtat').textContent = e === 'vxGarde' ? 'Ma voix' : 'Voix du téléphone'; $('vxEtat').className = 'pastille ' + (e === 'vxGarde' ? 'ok' : 'att');
+    $('vxAide').textContent = e === 'vxGarde' ? 'Vos visiteurs entendent votre enregistrement pour cet arrêt, dans la langue d\'origine du tour.' : 'Sans enregistrement, le téléphone du visiteur lit votre texte.';
+  }
+  function arreterEnr(jeter) { abandon = !!jeter; clearInterval(minEnr); if (enr && enr.state !== 'inactive') enr.stop(); ['vxAudio', 'vxAudio2'].forEach((id) => { try { $(id).pause(); } catch (e) {} }); }
+  async function ouvrirVoix() {
+    const a = tour.arrets[arretCourant], num = arretCourant; arreterEnr(true); sonNeuf = null; $('vxMsg').textContent = '';
+    if (!a.son) { etatVoix('vxPret'); return; }
+    etatVoix('vxGarde'); $('vxAudio2').removeAttribute('src');
+    const r = await api('son_lire', { id: a.son });
+    if (r.ok && num === arretCourant) $('vxAudio2').src = 'data:' + r.mime + ';base64,' + r.audio;
+  }
+  async function enregistrer() {
+    $('vxMsg').textContent = '';
+    if (!navigator.mediaDevices || !window.MediaRecorder) { $('vxMsg').textContent = 'Ce téléphone ne permet pas d\'enregistrer ici.'; return; }
+    let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { $('vxMsg').textContent = 'Micro refusé : autorisez-le dans les réglages du navigateur.'; return; }
+    /* MP4 d'abord : c'est le format lu par tous les téléphones */
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    enr = new MediaRecorder(flux, Object.assign({ audioBitsPerSecond: 64000 }, type ? { mimeType: type } : {}));
+    morceaux = []; abandon = false;
+    enr.ondataavailable = (e) => { if (e.data && e.data.size) morceaux.push(e.data); };
+    enr.onstop = () => {
+      flux.getTracks().forEach((t) => t.stop()); clearInterval(minEnr);
+      if (abandon) return;
+      sonNeuf = new Blob(morceaux, { type: (enr.mimeType || type || 'audio/webm').split(';')[0] });
+      $('vxAudio').src = URL.createObjectURL(sonNeuf); etatVoix('vxEcoute');
+    };
+    enr.start(); tEnr = Date.now(); etatVoix('vxEnCours');
+    const tic = () => { const sec = Math.round((Date.now() - tEnr) / 1000); $('vxTemps').textContent = 'Enregistrement… ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); if (sec >= 240 && enr.state !== 'inactive') enr.stop(); };
+    tic(); minEnr = setInterval(tic, 500);
+  }
+  $('vxEnr').onclick = enregistrer; $('vxRefaire').onclick = enregistrer; $('vxRefaire2').onclick = enregistrer;
+  $('vxStop').onclick = () => { if (enr && enr.state !== 'inactive') enr.stop(); };
+  $('vxGarder').onclick = async () => {
+    const a = tour.arrets[arretCourant]; $('vxGarder').disabled = true; $('vxMsg').textContent = '';
+    const b64 = await new Promise((oui) => { const f = new FileReader(); f.onload = () => oui(String(f.result).split(',')[1]); f.readAsDataURL(sonNeuf); });
+    const r = await api('son_ajouter', { tour: tour.id, audio: b64 });
+    $('vxGarder').disabled = false;
+    if (!r.ok) { $('vxMsg').textContent = r.message; return; }
+    const ancien = a.son; a.son = r.id; sauver();
+    if (ancien) api('son_supprimer', { id: ancien });
+    $('vxAudio').pause(); $('vxAudio2').src = $('vxAudio').src; etatVoix('vxGarde');
+  };
+  $('vxSuppr').onclick = async () => { const a = tour.arrets[arretCourant], id = a.son; arreterEnr(true); a.son = ''; etatVoix('vxPret'); sauver(); if (id) await api('son_supprimer', { id: id }); };
+
+  /* ---------- photos et vidéo d'un arrêt ---------- */
+  const MAX_PHOTOS_ARRET = 5;
+  async function vignette(id) {
+    if (!vignettes[id]) { const r = await api('photo_lire', { id: id }); if (!r.ok) return null; vignettes[id] = 'data:image/jpeg;base64,' + r.image; }
+    return vignettes[id];
+  }
+  function majPhotos() {
+    const a = tour.arrets[arretCourant]; a.photos = a.photos || [];
+    const g = $('phGrille'); g.textContent = '';
+    a.photos.forEach((id, i) => {
+      const img = el('img', { alt: 'Photo ' + (i + 1), style: 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--ligne);display:block' });
+      vignette(id).then((u) => { if (u) img.src = u; });
+      g.appendChild(el('div', { style: 'position:relative' }, [img,
+        el('button', { type: 'button', text: '×', 'aria-label': 'Retirer la photo ' + (i + 1), style: 'position:absolute;top:4px;right:4px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:rgba(20,33,61,.8);color:#fff;font-size:22px',
+          onclick: async () => {
+            a.photos = a.photos.filter((x) => x !== id); majPhotos();
+            const r = await api('photo_supprimer', { id: id }); if (r.ok) photosTour = r.photos;
+            delete vignettes[id]; majPhotos(); sauver();
+          } })]));
+    });
+    $('phCompte').textContent = a.photos.length + ' sur ' + MAX_PHOTOS_ARRET + ' pour cet arrêt';
+    $('phTour').textContent = photosTour ? 'Photos de ce tour : ' + photosTour.prises + ' sur ' + photosTour.limite : '';
+    $('phAjout').disabled = a.photos.length >= MAX_PHOTOS_ARRET || !!(photosTour && photosTour.prises >= photosTour.limite);
+  }
+  /* Réduit une photo du téléphone à 1 600 points de côté et environ 400 Ko, dans le bon sens */
+  async function alleger(fichier) {
+    let src = null;
+    if (window.createImageBitmap) { try { src = await createImageBitmap(fichier, { imageOrientation: 'from-image' }); } catch (e) { src = null; } }
+    if (!src) src = await new Promise((oui, non) => { const im = new Image(); im.onload = () => oui(im); im.onerror = non; im.src = URL.createObjectURL(fichier); });
+    const L = src.width || src.naturalWidth, H = src.height || src.naturalHeight;
+    for (const cote of [1600, 1200, 900]) {
+      const k = Math.min(1, cote / Math.max(L, H)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(L * k)); c.height = Math.max(1, Math.round(H * k));
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      for (const q of [0.8, 0.65, 0.5]) { const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b.length * 0.75 <= 420000) return b; }
+    }
+    throw new Error('trop lourde');
+  }
+  $('phAjout').onclick = () => $('phFichier').click();
+  $('phFichier').addEventListener('change', async () => {
+    const a = tour.arrets[arretCourant], fichiers = Array.from($('phFichier').files || []).slice(0, MAX_PHOTOS_ARRET - (a.photos || []).length);
+    $('phFichier').value = ''; $('phMsg').className = 'msg bon'; $('phAjout').disabled = true;
+    for (let i = 0; i < fichiers.length; i++) {
+      $('phMsg').className = 'msg bon'; $('phMsg').textContent = 'Envoi de la photo ' + (i + 1) + ' sur ' + fichiers.length + '…';
+      let image; try { image = await alleger(fichiers[i]); } catch (e) { $('phMsg').className = 'msg'; $('phMsg').textContent = 'Cette photo n\'a pas pu être lue.'; break; }
+      const r = await api('photo_ajouter', { tour: tour.id, image: image });
+      if (!r.ok) { $('phMsg').className = 'msg'; $('phMsg').textContent = r.message; break; }
+      vignettes[r.id] = 'data:image/jpeg;base64,' + image; photosTour = r.photos; a.photos.push(r.id); majPhotos(); sauver();
+      if (i === fichiers.length - 1) $('phMsg').textContent = '';
+    }
+    majPhotos();
+  });
+  const lienVideo = (v) => { let m;
+    if ((m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/.exec(v))) return 'https://youtu.be/' + m[1];
+    if ((m = /^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{6,12})(?:[?#\/].*)?$/.exec(v))) return 'https://vimeo.com/' + m[1];
+    return ''; };
+  $('aVideo').addEventListener('input', () => {
+    const v = $('aVideo').value.trim(), a = tour.arrets[arretCourant];
+    if (v && !lienVideo(v)) { $('vidMsg').textContent = 'Lien non reconnu : collez un lien YouTube ou Vimeo.'; return; }
+    $('vidMsg').textContent = ''; a.video = lienVideo(v); sauver();
+  });
+
   $('bEcouter').onclick = () => {
     const s = window.speechSynthesis; if (!s) return;
     if (s.speaking) { s.cancel(); $('bEcouter').textContent = 'Écouter'; return; }
@@ -440,9 +614,90 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     u.onend = () => { $('bEcouter').textContent = 'Écouter'; };
     $('bEcouter').textContent = 'Arrêter'; s.speak(u);
   };
-  function quitterArret() { if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
+  function quitterArret() { arreterEnr(true); if (window.speechSynthesis) speechSynthesis.cancel(); $('bEcouter').textContent = 'Écouter'; if (!tour.arrets[arretCourant].nom.trim()) tour.arrets[arretCourant].nom = 'Arrêt ' + (arretCourant + 1); montrer('vEditeur'); dessiner(false); }
   $('bRetourEd').onclick = quitterArret; $('bArretOk').onclick = quitterArret;
   $('bSupprArret').onclick = () => { if (window.speechSynthesis) speechSynthesis.cancel(); tour.arrets.splice(arretCourant, 1); montrer('vEditeur'); dessiner(false); tracer(); sauver(); };
+
+  /* ---------- langues et traductions ---------- */
+  const NOMS = { fr: 'Français', en: 'English', de: 'Deutsch', lb: 'Lëtzebuergesch', es: 'Español', it: 'Italiano', nl: 'Nederlands', pt: 'Português', ru: 'Русский', pl: 'Polski', ja: '日本語', zh: '中文' };
+  const nomL = (c) => NOMS[c] || c;
+  const empreinte = (t) => { t = String(t || ''); let x = 0; for (let i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return t.length + '-' + (x >>> 0).toString(36); };
+  let langueTrad = null;
+  /* Les champs à traduire : titre, mot d'accueil, chaque arrêt (nom puis texte), mot de fin */
+  function champs(c) {
+    tour.t = tour.t || {}; const tt = tour.t[c] = tour.t[c] || {};
+    const hs = () => { try { return JSON.parse(tt.h || '{}'); } catch (e) { return {}; } };
+    const haut = (k, nom, court, facultatif) => ({ nom: nom, court: court, facultatif: facultatif, source: tour[k] || '', lire: () => tt[k] || '',
+      ecrire: (v) => { tt[k] = v; const h = hs(); h[k] = empreinte(tour[k]); tt.h = JSON.stringify(h); },
+      perime: () => !!tt[k] && hs()[k] !== undefined && hs()[k] !== empreinte(tour[k]) });
+    const out = [haut('titre', 'Titre du tour', true, true), haut('intro', 'Mot d\'accueil', false)];
+    tour.arrets.forEach((a, i) => {
+      a.t = a.t || {}; const x = () => (a.t[c] = a.t[c] || {});
+      out.push({ nom: 'Arrêt ' + (i + 1) + ' · nom', court: true, facultatif: true, source: a.nom, lire: () => (a.t[c] || {}).nom || '', ecrire: (v) => { x().nom = v; }, perime: () => false });
+      out.push({ nom: 'Arrêt ' + (i + 1) + ' · ce que le visiteur entend', source: a.texte || '', lire: () => (a.t[c] || {}).texte || '',
+        ecrire: (v) => { x().texte = v; x().h = empreinte(a.texte); }, perime: () => !!(a.t[c] || {}).texte && !!(a.t[c] || {}).h && a.t[c].h !== empreinte(a.texte) });
+    });
+    out.push(haut('fin', 'Mot de fin', false));
+    return out.filter((f) => f.source.trim());
+  }
+  function etatLangue(c) {
+    const f = champs(c).filter((x) => !x.facultatif), faits = f.filter((x) => x.lire().trim()).length, vieux = champs(c).filter((x) => x.perime()).length;
+    if (!f.length) return { cls: 'att', txt: 'Écrivez d\'abord le tour', pret: false };
+    if (!faits) return { cls: 'att', txt: 'Rien de traduit pour l\'instant', pret: false };
+    if (faits < f.length) return { cls: 'att', txt: faits + ' texte' + (faits > 1 ? 's' : '') + ' sur ' + f.length + ' traduit' + (faits > 1 ? 's' : ''), pret: false };
+    if (vieux) return { cls: 'att', txt: 'Proposée · ' + vieux + ' texte' + (vieux > 1 ? 's' : '') + ' à mettre à jour', pret: true };
+    return { cls: 'ok', txt: (tour.t[c] || {}).relu ? 'Proposée · relue' : 'Proposée · à relire', pret: true };
+  }
+  function majNLangues() { const n = (tour.langues || []).length; $('nLangues').textContent = nomL(tour.langue || 'fr') + (n ? ' + ' + n : ' seulement'); }
+  function ouvrirLangues() {
+    tour.langues = tour.langues || [];
+    $('lOrigine').textContent = 'Vous écrivez ce tour en ' + nomL(tour.langue || 'fr') + ' (modifiable dans les réglages du tour).';
+    const l = $('lLangues'); l.textContent = '';
+    tour.langues.forEach((c) => {
+      const e = etatLangue(c);
+      const conf = el('div', { class: 'rang', hidden: '' }, [
+        el('button', { class: 'danger etire', text: 'Oui, retirer', onclick: () => { tour.langues = tour.langues.filter((x) => x !== c); if (tour.t) delete tour.t[c]; tour.arrets.forEach((a) => { if (a.t) delete a.t[c]; }); sauver(); ouvrirLangues(); } }),
+        el('button', { class: 'etire', text: 'Annuler', onclick: () => { conf.hidden = true; } })]);
+      l.appendChild(el('div', { class: 'carte' }, [
+        el('div', { class: 'rang' }, [el('b', { class: 'etire', text: nomL(c), style: 'font-size:17px' }), el('span', { class: 'pastille ' + e.cls, text: e.txt })]),
+        el('div', { class: 'rang' }, [
+          el('button', { class: 'etire', text: 'Traduire', 'aria-label': 'Traduire en ' + nomL(c), onclick: () => ouvrirTrad(c) }),
+          el('button', { class: 'danger', text: 'Retirer', 'aria-label': 'Retirer ' + nomL(c), onclick: () => { conf.hidden = false; } })]),
+        conf]));
+    });
+    const sel = $('nLangue'); sel.textContent = '';
+    Object.keys(NOMS).filter((c) => c !== (tour.langue || 'fr') && tour.langues.indexOf(c) < 0).forEach((c) => sel.appendChild(el('option', { value: c, text: NOMS[c] })));
+    $('fLangue').hidden = !sel.options.length || tour.langues.length >= 8;
+    montrer('vLangues');
+  }
+  function ouvrirTrad(c) {
+    langueTrad = c; $('trTitre').textContent = nomL(c); $('trSauve').textContent = '';
+    const l = $('lTrad'); l.textContent = '';
+    champs(c).forEach((f, i) => {
+      const id = 'tr' + i, zone = el(f.court ? 'input' : 'textarea', Object.assign({ id: id, lang: c }, f.court ? { type: 'text', maxlength: '120' } : { rows: '5', maxlength: '6000' }));
+      zone.value = f.lire();
+      const alerte = el('span', { class: 'pastille att', text: 'Texte d\'origine modifié', style: 'align-self:flex-start' }); alerte.hidden = !f.perime();
+      zone.addEventListener('input', () => { f.ecrire(zone.value); alerte.hidden = true; $('trSauve').textContent = 'Enregistrement…'; sauver(); });
+      const bas = [alerte];
+      if (!f.court) bas.push(el('button', { text: 'Écouter', style: 'align-self:flex-start', onclick: (e) => {
+        const sy = window.speechSynthesis, b = e.currentTarget; if (!sy) return;
+        if (sy.speaking) { sy.cancel(); return; }
+        const u = new SpeechSynthesisUtterance(zone.value); u.lang = c; u.onend = () => { b.textContent = 'Écouter'; }; b.textContent = 'Arrêter'; sy.speak(u); } }));
+      l.appendChild(el('div', { class: 'carte' }, [
+        el('label', { for: id, text: f.nom + (f.facultatif ? ' (facultatif)' : '') }),
+        el('p', { class: 'gris', lang: tour.langue || 'fr', text: f.source, style: 'white-space:pre-wrap;max-height:9em;overflow:auto;background:var(--fond);border-radius:8px;padding:8px 10px' }),
+        zone].concat(bas)));
+    });
+    if (!l.children.length) l.appendChild(el('p', { class: 'gris', text: 'Rien à traduire pour l\'instant : écrivez d\'abord vos arrêts.' }));
+    $('trRelu').checked = !!(tour.t[c] || {}).relu;
+    montrer('vTrad');
+  }
+  $('trRelu').addEventListener('change', () => { tour.t[langueTrad].relu = $('trRelu').checked; sauver(); });
+  $('bLangues').onclick = ouvrirLangues;
+  $('bRetourEdL').onclick = () => ouvrirEditeur();
+  const finTrad = () => { if (window.speechSynthesis) speechSynthesis.cancel(); ouvrirLangues(); };
+  $('bRetourLangues').onclick = finTrad; $('bTradOk').onclick = finTrad;
+  $('fLangue').addEventListener('submit', (e) => { e.preventDefault(); const c = $('nLangue').value; if (!c) return; tour.langues.push(c); sauver(); ouvrirTrad(c); });
 
   /* ---------- partage et codes ---------- */
   function qr(cible, texte) {
@@ -481,7 +736,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   function etatCode(c) {
     if (c.annule) return 'Annulé';
     if (c.expire) return 'Expiré';
-    const dur = c.fin ? 'jusqu\'au ' + new Date(c.fin).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'valable ' + dureeTxt(c.heures) + ' après la 1re ouverture';
+    const dur = c.fin ? 'jusqu\'au ' + new Date(c.fin).toLocaleString(ECRANS.langue(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'valable ' + dureeTxt(c.heures) + ' après la 1re ouverture';
     return (c.type === 'groupe' ? c.prises + ' sur ' + c.places + ' téléphones · ' : (c.prises ? 'utilisé · ' : 'pas encore utilisé · ')) + dur;
   }
   async function envoyer(c) {
@@ -529,12 +784,19 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   }
   function majGroupe(c) {
     $('gCompte').textContent = c.prises + ' sur ' + c.places + ' connectés';
-    $('gDuree').textContent = c.fin ? 'Valable jusqu\'au ' + new Date(c.fin).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Valable ' + dureeTxt(c.heures) + ' après le premier scan';
+    $('gDuree').textContent = c.fin ? 'Valable jusqu\'au ' + new Date(c.fin).toLocaleString(ECRANS.langue(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Valable ' + dureeTxt(c.heures) + ' après le premier scan';
   }
   $('bRetourPartage').onclick = () => ouvrirPartage();
   $('bEnvoyerGroupe').onclick = () => envoyer(codeGroupe);
   $('bFermerCode').onclick = async () => { await api('code_annuler', { code: codeGroupe.code }); ouvrirPartage(); };
   $('bRetourEd2').onclick = () => ouvrirEditeur();
+
+  /* ---------- langue des écrans ---------- */
+  document.querySelectorAll('select.lEcrans').forEach((sel) => {
+    Object.keys(ECRANS.noms).forEach((c) => sel.appendChild(el('option', { value: c, text: ECRANS.noms[c] })));
+    sel.value = ECRANS.langue();
+    sel.addEventListener('change', () => { ECRANS.choisir(sel.value, true); document.querySelectorAll('select.lEcrans').forEach((x) => { x.value = sel.value; }); });
+  });
 
   /* ---------- départ ---------- */
   if (!CFG.API_URL && !/^(localhost|127\.)/.test(location.hostname)) {

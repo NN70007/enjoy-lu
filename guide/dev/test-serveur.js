@@ -112,4 +112,217 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('codes_lister', { jeton: connecter(s, 'a@exemple.lu'), tour: id }).quota.prises === 0, 'le quota repart à zéro le mois suivant');
 }
 
+/* --- langues d'un tour --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu');
+  const base = tourExemple({ langue: 'ru', langues: ['en', 'ru', 'EN', 'en', 'x1', 'es'], publie: true,
+    t: { en: { titre: 'Old town', intro: 'Welcome.', fin: 'Thanks.', relu: 1, h: 'abc' }, zz: { titre: 'pirate' } } });
+  base.arrets[0].t = { en: { nom: 'Square', texte: '=English text', h: '12-abc' }, de: { texte: 'nicht erlaubt' } };
+  base.arrets[1].t = { en: { nom: 'Palace', texte: '' } };
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: base }).id;
+  let lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.langue === 'ru' && lu.langues.join() === 'en,es', 'langues : codes valides, sans doublon ni langue d\'origine');
+  ok(lu.t.en.titre === 'Old town' && lu.t.en.relu === true && !lu.t.zz && lu.t.es.titre === '', 'traductions du tour gardées pour les seules langues ajoutées');
+  ok(lu.arrets[0].t.en.texte === '=English text' && lu.arrets[0].t.en.h === '12-abc' && !lu.arrets[0].t.de, 'traduction d\'un arrêt gardée, langue non ajoutée écartée');
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru', 'langue incomplète : pas proposée aux visiteurs');
+  lu.arrets[1].t = { en: { nom: 'Palace', texte: 'The palace.' } }; lu.publie = true;
+  s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru,en', 'langue complète : proposée');
+  /* on déplace un arrêt : sa traduction le suit */
+  lu = s.appel('tour_lire', { jeton: a, id }).tour; lu.arrets.reverse(); lu.publie = true;
+  s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.arrets[0].nom === '+352 Palais' && lu.arrets[0].t.en.texte === 'The palace.' && lu.arrets[0].id === 'a1', 'la traduction suit l\'arrêt déplacé');
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code;
+  const o = s.appel('tour_ouvrir', { tour: id, code, appareil: 'tel-00000009' });
+  ok(o.ok && o.tour.langues.join() === 'en,es' && o.tour.arrets[1].t.en.nom === 'Square', 'le visiteur reçoit les traductions');
+  /* mot d'accueil d'origine sans traduction : langue retirée de l'offre */
+  lu.t.en.intro = ''; lu.publie = true; s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  ok(s.appel('tour_info', { tour: id }).langues.join() === 'ru', 'mot d\'accueil non traduit : langue plus proposée');
+  /* retirer une langue efface ses textes */
+  lu.langues = ['es']; s.appel('tour_enregistrer', { jeton: a, tour: lu });
+  lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(!lu.t.en && !lu.arrets[0].t.en && s.appel('tours_lister', { jeton: a }).tours[0].langues.join() === 'es', 'langue retirée : textes effacés');
+  /* tour long en plusieurs langues : tient sur huit cellules */
+  const gros = tourExemple({ langues: ['en', 'es', 'de'], arrets: Array.from({ length: 20 }, (_, i) => ({ nom: 'A' + i, lat: 49.6, lon: 6.1, texte: 'é'.repeat(3000),
+    t: { en: { texte: 'e'.repeat(3000) }, es: { texte: 's'.repeat(3000) }, de: { texte: 'd'.repeat(3000) } } })) });
+  const rg = s.appel('tour_enregistrer', { jeton: a, tour: gros });
+  ok(rg.ok && s.appel('tour_lire', { jeton: a, id: rg.id }).tour.arrets[19].t.de.texte.length === 3000, 'tour de 20 arrêts en 4 langues enregistré et relu');
+}
+
+/* --- photos et lien vidéo --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu'), b = connecter(s, 'b@exemple.lu');
+  const jpeg = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(n, 7)]).toString('base64');
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  ok(s.appel('photo_ajouter', { tour: id, image: jpeg(500) }).erreur === 'session', 'pas de dépôt sans connexion');
+  ok(s.appel('photo_ajouter', { jeton: b, tour: id, image: jpeg(500) }).erreur === 'introuvable', 'pas de dépôt dans le tour d\'un autre');
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id, image: Buffer.from('<html><script>alert(1)</script>'.repeat(10)).toString('base64') }).erreur === 'photo', 'fichier qui n\'est pas une photo refusé');
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(700000) }).erreur === 'photo', 'photo trop lourde refusée');
+  const p1 = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(2000) }), p2 = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(3000) });
+  ok(p1.ok && /^[a-z0-9]{12}$/.test(p1.id) && p2.photos.prises === 2 && p2.photos.limite === 100, 'deux photos déposées, compteur à jour');
+  ok(Object.keys(s.dossiers).length === 1 && Object.keys(s.fichiers).length === 2 && s.proprietes.DOSSIER_MEDIAS, 'un seul dossier privé, deux fichiers');
+  const autre = s.appel('tour_enregistrer', { jeton: b, tour: tourExemple() }).id, pb = s.appel('photo_ajouter', { jeton: b, tour: autre, image: jpeg(1000) }).id;
+  const t = tourExemple({ id, publie: true });
+  t.arrets[0].photos = [p1.id, p2.id, pb, 'inconnu00000', '../../etc', p1.id]; t.arrets[0].video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10';
+  t.arrets[1].video = 'javascript:alert(1)';
+  ok(s.appel('tour_enregistrer', { jeton: a, tour: t }).ok, 'tour enregistré avec photos et vidéo');
+  let lu = s.appel('tour_lire', { jeton: a, id });
+  ok(lu.tour.arrets[0].photos.join() === [p1.id, p2.id].join() && lu.photos.prises === 2, 'seules les photos de ce tour sont gardées (pas celles d\'un autre guide, ni les fausses)');
+  ok(lu.tour.arrets[0].video === 'https://youtu.be/dQw4w9WgXcQ' && lu.tour.arrets[1].video === '', 'lien YouTube réécrit, lien dangereux écarté');
+  const v = (u) => s.ctx.video_(u);
+  ok(v('https://youtu.be/dQw4w9WgXcQ?si=x') === 'https://youtu.be/dQw4w9WgXcQ' && v('https://youtube.com/shorts/dQw4w9WgXcQ') === 'https://youtu.be/dQw4w9WgXcQ' && v('https://vimeo.com/123456789') === 'https://vimeo.com/123456789', 'formes de liens acceptées');
+  ok(v('https://evil.example/youtu.be/dQw4w9WgXcQ') === '' && v('https://youtu.be.evil.example/dQw4w9WgXcQ') === '' && v('https://vimeo.com/abc') === '' && v('') === '', 'autres sites refusés');
+  ok(Buffer.from(s.appel('photo_lire', { jeton: a, id: p1.id }).image, 'base64').length === 2004, 'le guide relit sa photo');
+  ok(s.appel('photo_lire', { jeton: b, id: p1.id }).erreur === 'introuvable', 'un autre guide ne la lit pas');
+  /* visiteur */
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code, tel = 'tel-00000001';
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p1.id }).erreur === 'expire', 'pas de photo avant d\'être entré dans la visite');
+  ok(s.appel('photo_lire', { tour: id, code: 'ZZZZZZ', appareil: tel, id: p1.id }).erreur === 'code', 'pas de photo sans code');
+  ok(s.appel('tour_ouvrir', { tour: id, code, appareil: tel }).tour.arrets[0].photos.length === 2, 'le visiteur reçoit la liste des photos');
+  ok(Buffer.from(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p2.id }).image, 'base64').length === 3004, 'le visiteur entré reçoit la photo');
+  ok(s.appel('photo_lire', { tour: id, code, appareil: 'tel-00000002', id: p2.id }).erreur === 'code', 'un autre téléphone avec le même code ne reçoit rien');
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: pb }).erreur === 'introuvable', 'pas de photo d\'un autre tour');
+  s.horloge.t += 73 * H;
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p2.id }).erreur === 'expire', 'code expiré : plus de photo');
+  /* suppression */
+  ok(s.appel('photo_supprimer', { jeton: b, id: p1.id }).erreur === 'introuvable', 'un autre guide ne supprime pas la photo');
+  ok(s.appel('photo_supprimer', { jeton: a, id: p1.id }).photos.prises === 1 && s.appel('photo_lire', { jeton: a, id: p1.id }).erreur === 'introuvable', 'photo supprimée');
+  ok(Object.values(s.fichiers).filter((f) => f.corbeille).length === 1, 'le fichier part à la corbeille');
+  ok(s.appel('tour_supprimer', { jeton: a, id }).ok && Object.values(s.fichiers).filter((f) => f.corbeille).length === 2 && s.feuilles.Medias._lignes.length === 2, 'tour supprimé : ses photos aussi, pas celles des autres');
+  /* limite par tour */
+  s.ctx.CONFIG.PHOTOS_PAR_TOUR = 2;
+  const id2 = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) }); s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) });
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) }).erreur === 'limite_photos', 'limite de photos par tour');
+}
+
+/* --- enregistrement de la voix du guide --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu'), b = connecter(s, 'b@exemple.lu');
+  const webm = (n) => Buffer.concat([Buffer.from([0x1A, 0x45, 0xDF, 0xA3]), Buffer.alloc(n, 3)]).toString('base64');
+  const mp4 = (n) => Buffer.concat([Buffer.from([0, 0, 0, 0x1C]), Buffer.from('ftypM4A '), Buffer.alloc(n, 3)]).toString('base64');
+  const jpeg = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(900, 7)]).toString('base64');
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  ok(s.appel('son_ajouter', { jeton: a, tour: id, audio: jpeg }).erreur === 'son' && s.appel('son_ajouter', { jeton: a, tour: id, audio: 'pas du son' }).erreur === 'son', 'ce qui n\'est pas un enregistrement est refusé');
+  ok(s.appel('son_ajouter', { jeton: a, tour: id, audio: webm(3100000) }).erreur === 'son', 'enregistrement trop long refusé');
+  ok(s.appel('son_ajouter', { jeton: b, tour: id, audio: webm(2000) }).erreur === 'introuvable', 'pas dans le tour d\'un autre');
+  const s1 = s.appel('son_ajouter', { jeton: a, tour: id, audio: webm(2000) }), s2 = s.appel('son_ajouter', { jeton: a, tour: id, audio: mp4(2000) });
+  ok(s1.ok && s1.mime === 'audio/webm' && s2.mime === 'audio/mp4', 'formats WebM et MP4 acceptés');
+  const ph = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg });
+  ok(ph.photos.prises === 1, 'les enregistrements ne comptent pas dans les photos');
+  const t = tourExemple({ id, publie: true, langues: ['en'] });
+  t.arrets[0].son = s1.id; t.arrets[0].photos = [s2.id, ph.id]; t.arrets[1].son = ph.id;
+  s.appel('tour_enregistrer', { jeton: a, tour: t });
+  const lu = s.appel('tour_lire', { jeton: a, id }).tour;
+  ok(lu.arrets[0].son === s1.id && lu.arrets[0].photos.join() === ph.id && lu.arrets[1].son === '', 'un son n\'est pas une photo, une photo n\'est pas un son');
+  const r = s.appel('son_lire', { jeton: a, id: s2.id });
+  ok(r.mime === 'audio/mp4' && Buffer.from(r.audio, 'base64').length === 2012 && !r.image, 'le guide réécoute son enregistrement');
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code;
+  ok(s.appel('son_lire', { tour: id, code: 'AAAAAA', appareil: 'tel-00000001', id: s1.id }).erreur === 'code', 'pas de son sans code');
+  s.appel('tour_ouvrir', { tour: id, code, appareil: 'tel-00000001' });
+  ok(s.appel('son_lire', { tour: id, code, appareil: 'tel-00000001', id: s1.id }).mime === 'audio/webm', 'le visiteur entré reçoit le son');
+  ok(s.appel('son_supprimer', { jeton: a, id: s1.id }).ok && s.appel('son_lire', { jeton: a, id: s1.id }).erreur === 'introuvable', 'enregistrement supprimé');
+  s.appel('tour_enregistrer', { jeton: a, tour: Object.assign(s.appel('tour_lire', { jeton: a, id }).tour, { publie: true }) });
+  ok(s.appel('tour_lire', { jeton: a, id }).tour.arrets[0].son === '', 'l\'arrêt revient à la voix du téléphone');
+}
+
+/* --- administration : choix du fournisseur de voix --- */
+{
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  ok(s.appel('tours_lister', { jeton: g }).guide.admin === false && s.appel('tours_lister', { jeton: a }).guide.admin === true, 'seul l\'administrateur est marqué admin');
+  ok(s.appel('admin_reglages_lire', { jeton: g }).erreur === 'interdit', 'réglages fermés à un guide');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: g, voix_fournisseur: 'aucun' }).erreur === 'interdit', 'un guide ne change pas le fournisseur');
+  ok(s.appel('admin_voix_tester', { jeton: g, fournisseur: 'google', texte: 'x' }).erreur === 'interdit', 'un guide ne lance pas d\'essai');
+  ok(s.appel('admin_reglages_lire', {}).erreur === 'session', 'réglages fermés sans session');
+  let r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.ok && r.voix.choisi === 'aucun' && r.voix.fournisseurs.length === 4 && r.voix.fournisseurs.every((f) => !f.pret), 'au départ : voix du téléphone, aucune clé');
+  ok(s.appel('tours_lister', { jeton: a }).options.voixPro === false, 'voix pro annoncée fermée aux guides');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'google' }).erreur === 'cle', 'pas de fournisseur sans sa clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'inconnu' }).erreur === 'voix', 'fournisseur inconnu refusé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: '__proto__' }).erreur === 'voix', 'nom piégé refusé');
+  s.proprietes.CLE_GOOGLE_TTS = 'cle-google-secrete'; s.proprietes.CLE_AZURE_TTS = 'cle-azure-secrete';
+  r = s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'google' });
+  ok(r.ok && r.voix.choisi === 'google' && r.voix.fournisseurs[0].pret === true, 'Google choisi en un appel');
+  ok(!JSON.stringify(r).includes('secrete'), 'la clé ne sort jamais du serveur');
+  ok(s.appel('tours_lister', { jeton: g }).options.voixPro === true, 'voix pro annoncée ouverte aux guides');
+  ok(r.voix.fournisseurs[1].pret === false && r.voix.fournisseurs[1].manque.join() === 'REGION_AZURE_TTS', 'Azure : région manquante signalée');
+  s.proprietes.REGION_AZURE_TTS = 'westeurope'; s.proprietes.CLE_ELEVENLABS = 'cle-eleven-secrete';
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'azure' }).voix.choisi === 'azure', 'changement vers Azure');
+  ok(s.feuilles.Reglages._lignes.length === 2 && s.feuilles.Reglages._lignes[1][3] === 'chef@exemple.lu', 'une seule ligne de réglage, avec l\'auteur');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, voix_fournisseur: 'aucun' }).voix.choisi === 'aucun', 'retour à la voix du téléphone');
+
+  /* essais : la bonne demande part chez le bon fournisseur */
+  const mp3 = [73, 68, 51, 255, 251, 0];
+  s.web.reponse = (url) => (url.includes('googleapis') ? { code: 200, texte: JSON.stringify({ audioContent: Buffer.from(mp3).toString('base64') }) } : { code: 200, octets: mp3 });
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'ru', texte: 'Привет.' });
+  let d = s.appelsWeb[s.appelsWeb.length - 1], corps = JSON.parse(d.options.payload);
+  ok(r.ok && r.mime === 'audio/mpeg' && Buffer.from(r.audio, 'base64').equals(Buffer.from(mp3)), 'Google : son renvoyé intact');
+  ok(d.url === 'https://texttospeech.googleapis.com/v1/text:synthesize' && d.options.headers['X-Goog-Api-Key'] === 'cle-google-secrete' && !d.url.includes('secrete'), 'Google : clé en en-tête, pas dans l\'adresse');
+  ok(corps.voice.name === 'ru-RU-Chirp3-HD-Aoede' && corps.input.text === 'Привет.' && corps.audioConfig.audioEncoding === 'MP3', 'Google : voix russe demandée');
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'azure', langue: 'fr', texte: 'Tom & "Léa" <ici>' });
+  d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.ok && Buffer.from(r.audio, 'base64').equals(Buffer.from(mp3)) && d.url === 'https://westeurope.tts.speech.microsoft.com/cognitiveservices/v1', 'Azure : son renvoyé, bonne région');
+  ok(d.options.payload.includes('<voice name="fr-FR-DeniseNeural">Tom &amp; &quot;Léa&quot; &lt;ici&gt;</voice>'), 'Azure : texte protégé dans le SSML');
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs_flash', langue: 'es', texte: 'Hola.' });
+  d = s.appelsWeb[s.appelsWeb.length - 1]; corps = JSON.parse(d.options.payload);
+  ok(r.ok && d.url.startsWith('https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM') && corps.model_id === 'eleven_flash_v2_5' && d.options.headers['xi-api-key'] === 'cle-eleven-secrete', 'ElevenLabs Flash : bon modèle');
+  ok(JSON.parse(s.appelsWeb.length && (s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs', langue: 'es', texte: 'Hola.' }), s.appelsWeb[s.appelsWeb.length - 1].options.payload)).model_id === 'eleven_multilingual_v2', 'ElevenLabs v2 : bon modèle');
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'zz', texte: 'x' }).erreur === 'voix', 'langue inconnue refusée');
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: '   ' }).erreur === 'voix', 'texte vide refusé');
+  const avant = s.appelsWeb.length;
+  s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: 'a'.repeat(5000) });
+  ok(s.appelsWeb.length === avant + 1 && JSON.parse(s.appelsWeb[avant].options.payload).input.text.length === 300, 'essai limité à 300 caractères');
+  s.web.reponse = () => ({ code: 403, texte: 'API key not valid' });
+  r = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'google', langue: 'fr', texte: 'Bonjour.' });
+  ok(r.erreur === 'voix' && /code 403/.test(r.message) && r.info.detail === 'API key not valid', 'refus du fournisseur expliqué');
+  s.proprietes.REGION_AZURE_TTS = 'evil.example/x?';
+  ok(s.appel('admin_voix_tester', { jeton: a, fournisseur: 'azure', langue: 'fr', texte: 'x' }).erreur === 'voix', 'région Azure piégée refusée');
+  s.web.reponse = () => ({ code: 200, octets: mp3 });
+  let dernier; for (let i = 0; i < 25; i++) dernier = s.appel('admin_voix_tester', { jeton: a, fournisseur: 'elevenlabs', langue: 'fr', texte: 'x' });
+  ok(dernier.erreur === 'trop', 'essais de voix limités par heure');
+
+  /* long texte : coupé en fin de phrase, sons mis bout à bout */
+  const long = Array.from({ length: 60 }, (_, i) => 'Phrase numéro ' + i + ' du long texte de cet arrêt, avec quelques mots de plus.').join(' ');
+  const m = s.ctx.morceaux_(long, 1800);
+  ok(m.length === Math.ceil(long.length / 1800) + (m.length > Math.ceil(long.length / 1800) ? 1 : 0) && m.every((x) => x.length <= 1800 && /\.$/.test(x)) && m.join(' ') === long, 'découpage sans perte, en fin de phrase');
+  ok(s.ctx.morceaux_('x'.repeat(4000), 1800).join('').length === 4000, 'texte sans espace : découpé quand même');
+  const n0 = s.appelsWeb.length, son = s.ctx.synthese_('elevenlabs', long, 'fr');
+  ok(s.appelsWeb.length - n0 === m.length && Buffer.from(son.audio, 'base64').length === mp3.length * m.length, 'un appel par morceau, sons assemblés');
+}
+
+/* --- administration : choix du prestataire de paiement --- */
+{
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  let r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.paiement.choisi === 'aucun' && r.paiement.fournisseurs.map((f) => f.id).join() === 'stripe,mollie,paypal' && r.paiement.fournisseurs.every((f) => !f.pret && f.mode === ''), 'au départ : pas de vente en ligne, trois prestataires sans clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: g, paiement_fournisseur: 'stripe' }).erreur === 'interdit' && s.appel('admin_paiement_verifier', { jeton: g, fournisseur: 'stripe' }).erreur === 'interdit', 'fermé à un guide');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'stripe' }).erreur === 'cle', 'pas de prestataire sans clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'constructor' }).erreur === 'paiement', 'prestataire inconnu refusé');
+  s.proprietes.CLE_STRIPE = 'sk_test_secret123'; s.proprietes.CLE_MOLLIE = 'live_secret456'; s.proprietes.PAYPAL_CLIENT_ID = 'idpaypal';
+  r = s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'stripe' });
+  ok(r.paiement.choisi === 'stripe' && r.voix.choisi === 'aucun' && r.paiement.fournisseurs[0].mode === 'essai' && r.paiement.fournisseurs[1].mode === 'reel', 'Stripe choisi ; mode essai ou réel lu sur la clé ; le réglage des voix ne bouge pas');
+  ok(r.paiement.fournisseurs[2].pret === false && r.paiement.fournisseurs[2].manque.join() === 'PAYPAL_SECRET' && !JSON.stringify(r).includes('secret'), 'PayPal : secret manquant signalé ; aucune clé ne sort');
+  ok(s.appel('tours_lister', { jeton: g }).options.vente === true, 'vente annoncée ouverte');
+  s.web.reponse = () => ({ code: 200, texte: '{}' });
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'stripe' });
+  let d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.ok && r.mode === 'essai' && d.url === 'https://api.stripe.com/v1/balance' && d.options.method === 'get' && d.options.headers.Authorization === 'Bearer sk_test_secret123', 'Stripe : vérification par un appel de lecture');
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'mollie' }); d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.mode === 'reel' && d.url === 'https://api.mollie.com/v2/methods' && d.options.headers.Authorization === 'Bearer live_secret456', 'Mollie : vérification, mode réel');
+  ok(s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' }).erreur === 'cle', 'PayPal sans secret : pas d\'appel');
+  s.proprietes.PAYPAL_SECRET = 'secretpaypal';
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' }); d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.mode === 'essai' && d.url === 'https://api-m.sandbox.paypal.com/v1/oauth2/token' && d.options.headers.Authorization === 'Basic ' + Buffer.from('idpaypal:secretpaypal').toString('base64') && d.options.payload === 'grant_type=client_credentials', 'PayPal : bac à sable par défaut');
+  s.proprietes.PAYPAL_MODE = 'reel';
+  s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' });
+  ok(s.appelsWeb[s.appelsWeb.length - 1].url === 'https://api-m.paypal.com/v1/oauth2/token', 'PayPal : adresse réelle si PAYPAL_MODE = reel');
+  s.web.reponse = () => ({ code: 401, texte: 'Invalid API Key' });
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'stripe' });
+  ok(r.erreur === 'paiement' && /code 401/.test(r.message), 'clé refusée par le prestataire : expliqué');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'aucun' }).paiement.choisi === 'aucun' && s.appel('tours_lister', { jeton: g }).options.vente === false, 'retour à « pas de vente en ligne »');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');
