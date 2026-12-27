@@ -194,8 +194,11 @@ export function poseArm(arm, shoulder, hand, sideX, sideZ, sg = 1) {
   else {
     const a = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), h = Math.sqrt(Math.max(0, UPPER * UPPER - a * a));
     _ad.divideScalar(d);
-    // coude bas et porté vers l'avant : en ramant, le bras reste à peu près à 45 degrés devant le corps
-    _ab.set(sideX * 0.2 + sg * sideZ * 0.75, -1, sideZ * 0.2 - sg * sideX * 0.75);
+    // position naturelle du coude (règle d'angle de pivot utilisée en VR) : vers le bas et un peu en arrière ;
+    // il s'écarte et monte quand la main passe au-dessus de l'épaule ou croise devant le corps
+    const lat = (hand.x - shoulder.x) * sideX + (hand.z - shoulder.z) * sideZ, up01 = Math.min(1, Math.max(0, (hand.y - shoulder.y + 0.05) / 0.45)), cr01 = Math.min(1, Math.max(0, (0.05 - lat) / 0.3));
+    const out = 0.25 + 0.9 * up01 + 0.5 * cr01, back = 0.55;
+    _ab.set(sideX * out - sg * sideZ * back, -1, sideZ * out + sg * sideX * back);
     _ab.addScaledVector(_ad, -_ab.dot(_ad)); if (_ab.lengthSq() < 1e-4) _ab.set(sideX, 0, sideZ); _ab.normalize();
     _ae.copy(shoulder).addScaledVector(_ad, a).addScaledVector(_ab, h);
   }

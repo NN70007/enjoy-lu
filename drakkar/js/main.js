@@ -1140,6 +1140,7 @@ function vslerp(a, b, k, out) { // interpolation sphérique entre deux direction
 }
 function segDistB(a, b, c) { _sa.copy(b).sub(a); const l2 = _sa.lengthSq(); const t = clamp(l2 > 0 ? _sb.copy(c).sub(a).dot(_sa) / l2 : 0, 0, 1); return _sb.copy(a).addScaledVector(_sa, t).distanceTo(c); }
 const _gx = new V3(), _gy = new V3(), _gz = new V3(), _gm = new THREE.Matrix4();
+const _bimp = new THREE.Vector3(), _bcock = new THREE.Vector3(), _bidle = new THREE.Vector3(), _bdT = new THREE.Vector3(), _bdh = new THREE.Vector3();
 function simBot(bot, dt, t, enemies, rowing, level) {
   const seat = bot.seat;
   // le robot suit nos mouvements : il se déplace le long du pont, avance vers nous pour frapper, recule quand on le menace
@@ -1150,6 +1151,11 @@ function simBot(bot, dt, t, enemies, rowing, level) {
   bot.ox = (bot.ox || 0) + (wx - (bot.ox || 0)) * Math.min(1, dt * 3.2); bot.oz = (bot.oz || 0) + (wz - (bot.oz || 0)) * Math.min(1, dt * 2.2);
   const stunned = bot.stunT > 0; if (stunned) bot.stunT -= dt;
   _bh.set(seat.x + bot.ox + Math.sin(t * 1.1 + bot.ph) * 0.02 + (stunned ? Math.sin(t * 14) * 0.1 : 0), seat.y + 1.42 + Math.sin(t * 2 + bot.ph) * 0.015 - Math.abs(bot.ox) * 0.25 - (stunned ? 0.12 : 0), seat.z + bot.oz);
+  // modèle de pagaie (prise d'eau, traction, sortie, retour) : le buste se penche pour planter la pale puis se redresse en tirant
+  const rowU = (t * 4.4 / 6.2832 + bot.ph * 0) % 1, rowPull = rowU < 0.6, rowK = rowPull ? rowU / 0.6 : 1 - (rowU - 0.6) / 0.4, rowE = rowK * rowK * (3 - 2 * rowK);
+  const rowNow = rowing && bot.mode === 'idle' && !stunned;
+  bot.lean = (bot.lean || 0) + ((rowNow ? 1 : 0) - (bot.lean || 0)) * Math.min(1, dt * 6);
+  _bh.z += (-0.2 + 0.24 * rowE) * bot.lean; _bh.y -= 0.07 * (1 - rowE) * bot.lean;
   let best = null, bd = 2.75;
   for (const e of enemies) { const d = e.local.distanceTo(_bh); if (d < bd) { bd = d; best = e; } }
   if (stunned) { best = null; if (bot.mode !== 'idle') bot.mode = 'idle'; bot.cd = Math.max(bot.cd, 0.6); }
@@ -1172,15 +1178,15 @@ function simBot(bot, dt, t, enemies, rowing, level) {
     const sh = _bs[i].set(sg * 0.27, -0.32, 0).applyQuaternion(qy).add(_bh);
     // direction de repos ou de rame
     if (rowing && bot.mode === 'idle') {
-      // vrai geste de rame : le bras reste le long du corps, c'est l'avant-bras qui part de l'avant et tire vers l'arrière
-      const u = (t * 4.4 / 6.2832) % 1, pull = u < 0.6, k = pull ? u / 0.6 : 1 - (u - 0.6) / 0.4, e = k * k * (3 - 2 * k);
-      // le bras est tenu à 45 degrés vers l'avant ; l'avant-bras part tendu devant, puis se replie et ramène la main vers la hanche
-      const phi = 0.15 - e * 2.3;
-      _bhp.set(sg * 0.1, 0.03 - 0.237 + 0.335 * Math.sin(phi), -0.237 - 0.335 * Math.cos(phi)).applyQuaternion(qy).add(sh); // 0.03 : écart mesuré entre l'épaule du viking et le repère du robot
+      // geste de pagaie : prise d'eau bras presque tendu devant, traction le long de la coque, sortie à la hanche, retour par l'extérieur
+      const u = rowU, pull = rowPull, e = rowE;
+      if (e < 0.5) _bhp.set(sg * (0.14 + 0.06 * e), -0.2 - 0.4 * e, -0.56 + 0.44 * e); else _bhp.set(sg * (0.17 + 0.08 * (e - 0.5)), -0.4 - 0.08 * (e - 0.5), -0.34 + 0.64 * (e - 0.5));
+      if (!pull) { const lift = Math.sin(Math.PI * (u - 0.6) / 0.4); _bhp.x += sg * 0.08 * lift; _bhp.y += 0.1 * lift; }
+      _bhp.applyQuaternion(qy).add(sh);
       _btip.set(seat.x + sg * 1.25, pull ? 0.05 : 0.05 + 0.6 * Math.sin(Math.PI * (u - 0.6) / 0.4), seat.z - 0.6 + 1.15 * e);
       _bdir.copy(_btip).sub(_bhp).normalize();
     } else {
-      _bhp.copy(sh).addScaledVector(UP, -0.05);
+      _bhp.set(sg * 0.1, -0.3, -0.2).applyQuaternion(qy).add(sh); // au repos : coude plié, main devant la poitrine
       _bdir.set(sg * 0.45, 0.85, -0.25 + Math.sin(t * 1.7 + bot.ph + i) * 0.08).applyQuaternion(qy).normalize();
     }
     const guard = i === 0 && !rowing && best && !(bot.mode !== 'idle' && bot.hand === 0);
@@ -1200,14 +1206,14 @@ function simBot(bot, dt, t, enemies, rowing, level) {
       const T = _bT.copy(tgt.local); if (bot.body === 2) T.y -= 1.05; else if (bot.body) T.y -= 0.5;
       const dist = T.distanceTo(sh), reach = clamp(dist - PADDLE_LEN * 0.92, 0, 0.5);
       _bd.copy(T).sub(sh).normalize();
-      _bhp.copy(sh).addScaledVector(_bd, reach);
-      const dT = _bd.copy(T).sub(_bhp).normalize();
-      { // pendant le coup, tout le bras travaille : la main recule et monte pour armer, puis part vers la cible
-        let oy, od; if (bot.mode === 'wind') { const w = clamp(bot.tAcc / W, 0, 1); oy = 0.28 * w; od = -0.18 * w; }
-        else if (bot.mode === 'strike') { const s = clamp(bot.tAcc / 0.2, 0, 1); oy = 0.28 - 0.38 * s; od = -0.18 + 0.34 * s; }
-        else { const r = 1 - clamp(bot.tAcc / 0.45, 0, 1); oy = -0.1 * r; od = 0.16 * r; }
-        _bhp.addScaledVector(UP, oy).addScaledVector(dT, od);
-      }
+      _bimp.copy(sh).addScaledVector(_bd, Math.max(reach, 0.3));                    // main à l'impact : bras détendu vers la cible
+      _bdh.copy(_bd).setY(0).normalize();
+      _bcock.set(sg * 0.1, 0, 0).applyQuaternion(qy).add(sh).addScaledVector(UP, 0.3).addScaledVector(_bdh, -0.1); // armé : main au-dessus de l'épaule
+      _bidle.copy(_bhp);
+      const dT = _bdT.copy(T).sub(_bimp).normalize(), sm = (x) => x * x * (3 - 2 * x);
+      if (bot.mode === 'wind') _bhp.lerpVectors(_bidle, _bcock, sm(clamp(bot.tAcc / W, 0, 1)));
+      else if (bot.mode === 'strike') _bhp.lerpVectors(_bcock, _bimp, clamp(bot.tAcc / 0.2, 0, 1));
+      else _bhp.lerpVectors(_bimp, _bidle, sm(clamp(bot.tAcc / 0.45, 0, 1)));
       const idleD = _t3.copy(_bdir);
       const raised = _t1.copy(dT).multiplyScalar(0.25).add(UP).normalize();
       const end = _t2.copy(dT).addScaledVector(UP, -0.55).normalize();
