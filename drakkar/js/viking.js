@@ -385,8 +385,6 @@ export class Viking {
       [mg('torso'), tcc, M4(0, 0, 0, 0, 0, 0, 1, 1, 1.35)],
       [C(0.2, 0.275, 0.26, 20), tcc, M4(0, -0.46, 0.0, 0, 0, 0, 1, 1, 0.85)],
       [S(0.092, 12, 10), tcc, M4(-0.265, 0.2, 0)], [S(0.092, 12, 10), tcc, M4(0.265, 0.2, 0)],
-      // col de fourrure : un fond sombre ; les poils sont des mèches texturées (voir furGeo)
-      [new THREE.TorusGeometry(0.15, 0.036, 8, 20), 0x6b5843, M4(0, 0.295, 0.0, Math.PI / 2, 0, 0, 1.15, 0.9, 1)],
       [new THREE.TorusGeometry(0.212, 0.028, 8, 22), LEATHER, M4(0, -0.3, 0.0, Math.PI / 2, 0, 0, 1, 0.9, 1)],
       [lumpy(S(0.05, 10, 8), 0.04, 30), GOLD, M4(0, -0.3, -0.205, 0, 0, 0, 1.1, 1.1, 0.4)],
     ];
@@ -400,7 +398,7 @@ export class Viking {
     this.legs.visible = false; // plus de jambes : les vikings flottent et se déplacent sur les mains
     this.hip = new THREE.Vector3(); this.hipInit = false; this.floorY = 0; this.wob = 0; this.yaw = 0; this.time = Math.random() * 9;
     const bm = new THREE.Mesh(bake(body), VCOL); bm.castShadow = true; t.add(bm);
-    t.add(new THREE.Mesh(furGeo(), beardMat(0xa98f6e)));
+
     this.neck = new THREE.Mesh(G.neck, M.gore); this.neck.position.y = 0.33; this.neck.visible = false; t.add(this.neck);
     // armure : épaulières, plastron, bouclier dans le dos — chaque pièce saute sous les coups
     const plate = new THREE.Mesh(G.chestPlate, MM); plate.position.set(0, 0, 0);
