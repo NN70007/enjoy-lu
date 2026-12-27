@@ -37,4 +37,13 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Pour l'instant le guide écrit ses traductions à la main (écrans « Langues » et traduction). La traduction automatique viendra remplir les mêmes champs.
 - Une langue n'est proposée aux visiteurs que si tous les textes sont traduits. Si le texte d'origine change ensuite, l'écran signale « à mettre à jour ».
 - Le visiteur choisit sa langue à l'ouverture ; le bouton de langue du lecteur permet d'en changer.
-- Pas encore fait : les boutons et messages du lecteur et de l'espace guide restent en français.
+
+## Langue des écrans (ajout du 27/12/2026, pas encore en ligne)
+
+- `guide/lib/ecrans.js` : le code des pages reste en français ; ce fichier remplace à l'affichage chaque texte connu par sa traduction (dictionnaire `D`, modèles à morceaux variables `P`). En français, il ne fait rien.
+- Langues disponibles : français, anglais, russe. Ajouter une langue = une colonne de plus dans `LANGUES`, `D` et `P`.
+- Espace guide : menu « Langue de mes écrans » (connexion et « Mes tours »), choix gardé sur le téléphone ; à défaut, langue du téléphone.
+- Lecteur du visiteur : écrans dans la langue du tour choisie ; si elle n'a pas de dictionnaire, anglais.
+- La page d'administration reste en français.
+- Tout nouveau texte d'écran doit être ajouté au dictionnaire. Contrôles : `node guide/dev/test-ecrans.js` et, avec `COLLECTE=1 node guide/dev/serveur-local.js`, le relevé des textes affichés (`/tmp/textes.json`) à passer en argument.
+- Les traductions des écrans ont été écrites par Claude et n'ont pas été relues par une personne de langue russe ou anglaise.

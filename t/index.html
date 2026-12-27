@@ -227,6 +227,7 @@ button.danger{background:var(--red);color:#fff}
 </main>
 </div>
 
+<script src="../guide/lib/ecrans.js"></script>
 <script src="../guide/config.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
@@ -378,6 +379,7 @@ function chunks(text) {
 }
 let speakToken = 0;
 function speak(text, onEnd) {
+  text = ECRANS.tr(text);
   if (!synth) { onEnd && onEnd(); return; }
   synth.cancel();
   const token = ++speakToken;
@@ -658,7 +660,7 @@ function buildPrompt() {
   const s = contextStop(); const q = $('qText').value.trim() || 'Raconte-moi quelque chose d’intéressant sur ce lieu.';
   const ctx = (s.text || '').slice(0, 300);
   const lieu = s === GENERAL ? ('Je fais la visite « ' + TOUR.titre + ' » (' + VILLE + ') : ' + STOPS.slice(0, 6).map(x => x.name).join(', ') + '.') : `Je visite ${VILLE} et je suis devant : ${s.name}.`;
-  return `${lieu} Contexte déjà entendu dans mon audioguide : « ${ctx}… » Ma question : ${q} Réponds en français, de façon précise et concise (quelques phrases), en privilégiant les faits historiques vérifiables.`;
+  return `${lieu} Contexte déjà entendu dans mon audioguide : « ${ctx}… » Ma question : ${q} ${({ en: 'Answer in English', de: 'Antworte auf Deutsch', es: 'Responde en español', it: 'Rispondi in italiano', nl: 'Antwoord in het Nederlands', pt: 'Responde em português', ru: 'Отвечай по-русски' })[LANGUE] || 'Réponds en français'}, de façon précise et concise (quelques phrases), en privilégiant les faits historiques vérifiables.`;
 }
 function updateAskLinks() {
   const p = encodeURIComponent(buildPrompt());
@@ -854,7 +856,7 @@ function renderAround() {
     const bt = li.querySelector('.around-btns');
     const b1 = document.createElement('button'); b1.textContent = 'Écouter'; b1.onclick = () => listenAround(x.it); bt.appendChild(b1);
     const a = document.createElement('a'); a.className = 'gbtn'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Google IA';
-    a.href = 'https://www.google.com/search?udm=50&q=' + encodeURIComponent('Je visite ' + VILLE + ' et je suis à environ ' + Math.round(x.d) + ' mètres de : ' + x.it.title + '. Qu’est-ce que c’est et qu’y a-t-il d’intéressant à savoir (histoire, architecture, anecdotes) ? Réponds en français, de façon précise et concise, en privilégiant les faits vérifiables.');
+    a.href = 'https://www.google.com/search?udm=50&q=' + encodeURIComponent('Je visite ' + VILLE + ' et je suis à environ ' + Math.round(x.d) + ' mètres de : ' + x.it.title + '. Qu’est-ce que c’est et qu’y a-t-il d’intéressant à savoir (histoire, architecture, anecdotes) ? ' + `${({ en: 'Answer in English', de: 'Antworte auf Deutsch', es: 'Responde en español', it: 'Rispondi in italiano', nl: 'Antwoord in het Nederlands', pt: 'Responde em português', ru: 'Отвечай по-русски' })[LANGUE] || 'Réponds en français'}` + ', de façon précise et concise, en privilégiant les faits vérifiables.');
     a.addEventListener('click', () => setContextFromAround(x.it, null));
     bt.appendChild(a);
     ol.appendChild(li);
@@ -978,7 +980,7 @@ renderList();
     }
     if (choix.indexOf(c) < 0) c = origine;
     d = Object.assign({}, d, { tour: projeter(d.tour, c) });
-    document.documentElement.lang = c;
+    document.documentElement.lang = c; document.documentElement.setAttribute('data-langue-fixe', ''); ECRANS.choisir(c, false);
     if (choix.length > 1) { const b = el('tLangue'); b.hidden = false; b.textContent = c.toUpperCase(); b.setAttribute('aria-label', 'Changer de langue'); b.onclick = () => { stock.del(cle); location.reload(); }; }
     el('acces').hidden = true; el('lecteur').hidden = false;
     document.title = d.tour.titre + ' · audioguide';
