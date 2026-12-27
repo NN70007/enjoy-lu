@@ -62,6 +62,11 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
       <label for="texte">Texte lu<textarea id="texte" rows="6" maxlength="300"></textarea></label>
     </div>
 
+    <h2>Paiement en ligne</h2>
+    <p class="gris">Touchez un prestataire pour le retenir. La vente en ligne n'est pas encore en service : ce choix prépare la suite, aucun paiement n'est pris pour l'instant.</p>
+    <p class="msg bon" id="mPaiement" role="status"></p>
+    <div id="listeP" role="radiogroup" aria-label="Prestataire de paiement" style="display:flex;flex-direction:column;gap:12px"></div>
+
     <h2>Clés des fournisseurs</h2>
     <p class="gris">Une clé se colle dans le script Google : Paramètres du projet, puis Propriétés du script. Elle n'apparaît jamais dans cette page.</p>
   </div>
@@ -98,21 +103,22 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     catch (e) { return { ok: false, erreur: 'reseau', message: 'Pas de connexion au serveur. Réessayez dans un instant.' }; }
   }
 
-  function carte(id, nom, detail, f) {
-    const choisi = etat.choisi === id, pret = !f || f.pret;
+  /* Une carte par choix. groupe = 'voix' ou 'paiement' ; action = bouton d'essai du fournisseur. */
+  function carte(groupe, id, nom, detail, f, action) {
+    const choisi = etat[groupe].choisi === id, pret = !f || f.pret;
     const bas = [];
     if (f) {
-      bas.push(el('span', { class: 'pastille ' + (pret ? 'ok' : 'att') + ' ', text: pret ? 'Clé installée' : 'Clé manquante' }));
+      bas.push(el('span', { class: 'pastille ' + (pret && f.mode !== 'reel' ? 'ok' : 'att'), text: !pret ? 'Clé manquante' : (f.mode === 'reel' ? 'Clé installée · mode réel' : f.mode === 'essai' ? 'Clé installée · mode essai' : 'Clé installée') }));
       bas.push(el('span', { class: 'etire' }));
-      bas.push(el('button', Object.assign({ text: 'Écouter', 'aria-label': 'Écouter un essai avec ' + nom, onclick: (e) => ecouter(id, nom, e.currentTarget) }, pret ? {} : { disabled: '' })));
+      bas.push(el('button', Object.assign({ text: action.texte, 'aria-label': action.texte + ' : ' + nom, onclick: (e) => action.faire(id, nom, e.currentTarget) }, pret ? {} : { disabled: '' })));
     }
     const c = el('div', { class: 'carte' + (choisi ? ' choisi' : '') }, [
-      el('button', Object.assign({ class: 'choix', role: 'radio', 'aria-checked': String(choisi), onclick: () => choisir(id, nom) }, pret ? {} : { disabled: '' }), [
+      el('button', Object.assign({ class: 'choix', role: 'radio', 'aria-checked': String(choisi), onclick: () => choisir(groupe, id, nom) }, pret ? {} : { disabled: '' }), [
         el('span', { class: 'rond' }),
         el('span', { class: 'etire' }, [el('b', { text: nom }), el('span', { class: 'd', text: detail })])
       ])
     ]);
-    if (choisi) c.firstChild.lastChild.appendChild(el('span', { class: 'pastille ok', style: 'display:inline-block;margin-top:6px', text: 'Utilisé en ce moment' }));
+    if (choisi) c.firstChild.lastChild.appendChild(el('span', { class: 'pastille ok', style: 'display:inline-block;margin-top:6px', text: groupe === 'voix' ? 'Utilisé en ce moment' : 'Retenu' }));
     if (f && !pret) {
       const p = el('p', { class: 'gris' }, [document.createTextNode('À ajouter dans les propriétés du script :'), el('br')]);
       f.manque.forEach((k, i) => { if (i) p.appendChild(document.createTextNode(' ')); p.appendChild(el('code', { text: k })); });
@@ -121,20 +127,33 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     if (bas.length) c.appendChild(el('div', { class: 'rang' }, bas));
     return c;
   }
+  const DETAIL_PAIEMENT = { stripe: 'Cartes et portefeuilles. Reversement aux guides par Stripe Connect.', mollie: 'Cartes et moyens de paiement européens. Partage des paiements à demander à Mollie.', paypal: 'Paiement par compte PayPal ou par carte.' };
   function dessiner() {
     const l = $('liste'); l.textContent = '';
-    l.appendChild(carte('aucun', 'Voix du téléphone seulement', 'Gratuit. La voix professionnelle n\'est pas proposée aux guides.', null));
-    etat.fournisseurs.forEach((f) => l.appendChild(carte(f.id, f.nom,
-      f.prix + ' $ par million de caractères, soit environ ' + argent(f.prix * 1500 / 1e6) + ' $ pour un arrêt de 1 500 caractères (prix indicatif)', f)));
+    l.appendChild(carte('voix', 'aucun', 'Voix du téléphone seulement', 'Gratuit. La voix professionnelle n\'est pas proposée aux guides.', null));
+    etat.voix.fournisseurs.forEach((f) => l.appendChild(carte('voix', f.id, f.nom,
+      f.prix + ' $ par million de caractères, soit environ ' + argent(f.prix * 1500 / 1e6) + ' $ pour un arrêt de 1 500 caractères (prix indicatif)', f, { texte: 'Écouter', faire: ecouter })));
+    const lp = $('listeP'); lp.textContent = '';
+    lp.appendChild(carte('paiement', 'aucun', 'Pas de vente en ligne', 'Les guides partagent leurs tours avec des codes, sans paiement sur le site.', null));
+    etat.paiement.fournisseurs.forEach((f) => lp.appendChild(carte('paiement', f.id, f.nom, DETAIL_PAIEMENT[f.id] || '', f, { texte: 'Vérifier la clé', faire: verifier })));
   }
-  async function choisir(id, nom) {
-    if (occupe || etat.choisi === id) return;
-    occupe = true; $('mChoix').className = 'msg bon'; $('mChoix').textContent = 'Enregistrement…';
-    const r = await api('admin_reglages_enregistrer', { voix_fournisseur: id });
+  const msg = (groupe) => $(groupe === 'voix' ? 'mChoix' : 'mPaiement');
+  async function choisir(groupe, id, nom) {
+    if (occupe || etat[groupe].choisi === id) return;
+    const m = msg(groupe); occupe = true; m.className = 'msg bon'; m.textContent = 'Enregistrement…';
+    const r = await api('admin_reglages_enregistrer', groupe === 'voix' ? { voix_fournisseur: id } : { paiement_fournisseur: id });
     occupe = false;
-    if (!r.ok) { $('mChoix').className = 'msg'; $('mChoix').textContent = r.message; return; }
-    etat = r.voix; dessiner();
-    $('mChoix').textContent = id === 'aucun' ? 'Enregistré : voix du téléphone seulement.' : 'Enregistré : les guides utilisent maintenant ' + nom + '.';
+    if (!r.ok) { m.className = 'msg'; m.textContent = r.message; return; }
+    etat = r; dessiner();
+    if (groupe === 'voix') m.textContent = id === 'aucun' ? 'Enregistré : voix du téléphone seulement.' : 'Enregistré : les guides utilisent maintenant ' + nom + '.';
+    else m.textContent = id === 'aucun' ? 'Enregistré : pas de vente en ligne.' : 'Enregistré : prestataire de paiement ' + nom + '.';
+  }
+  async function verifier(id, nom, bouton) {
+    const m = msg('paiement'); bouton.disabled = true; bouton.textContent = 'Vérification…';
+    const r = await api('admin_paiement_verifier', { fournisseur: id });
+    bouton.disabled = false; bouton.textContent = 'Vérifier la clé';
+    m.className = r.ok ? 'msg bon' : 'msg';
+    m.textContent = r.ok ? nom + ' accepte la clé (' + (r.mode === 'reel' ? 'mode réel' : 'mode essai') + ').' : r.message;
   }
   async function ecouter(id, nom, bouton) {
     if (lecteur) { lecteur.pause(); lecteur = null; }
@@ -154,9 +173,9 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     if (!jeton) { $('mAcces').textContent = 'Connectez-vous d\'abord dans l\'espace guide, puis revenez ici.'; return; }
     const r = await api('admin_reglages_lire');
     if (!r.ok) { $('mAcces').textContent = r.erreur === 'session' ? 'Connectez-vous d\'abord dans l\'espace guide, puis revenez ici.' : r.message; return; }
-    etat = r.voix;
-    etat.langues.forEach((k) => $('langue').appendChild(el('option', { value: k, text: LANGUES[k] || k })));
-    $('texte').maxLength = etat.essaiMax; $('texte').value = ESSAIS.fr;
+    etat = r;
+    etat.voix.langues.forEach((k) => $('langue').appendChild(el('option', { value: k, text: LANGUES[k] || k })));
+    $('texte').maxLength = etat.voix.essaiMax; $('texte').value = ESSAIS.fr;
     $('langue').onchange = () => { if (Object.values(ESSAIS).includes($('texte').value.trim()) || !$('texte').value.trim()) $('texte').value = ESSAIS[$('langue').value] || ''; };
     dessiner(); $('zone').hidden = false;
   }

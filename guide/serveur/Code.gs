@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.3';
+var VERSION = '2026-12-27.4';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -237,7 +237,7 @@ function toursLister_(req) {
   var g = session_(req);
   var tours = lire_('Tours').filter(function (x) { return String(x.email) === String(g.email); }).map(resume_);
   tours.sort(function (a, b) { return b.maj - a.maj; });
-  return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun' } };
+  return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun', vente: reglage_('paiement_fournisseur') !== 'aucun' } };
 }
 function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c, photos: comptePhotos_(t.id) }; }
 function tourEnregistrer_(req) {
@@ -418,7 +418,10 @@ function admins_() {
 }
 function estAdmin_(g) { return admins_().indexOf(String(g.email).toLowerCase()) >= 0; }
 function admin_(req) { var g = session_(req); if (!estAdmin_(g)) throw err_('interdit', 'Réservé à l\'administrateur.'); return g; }
-var REGLAGES = { voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } } };
+var REGLAGES = {
+  voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } },
+  paiement_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || PAIEMENTS.hasOwnProperty(v); } }
+};
 function reglage_(cle) {
   var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0], v = l ? String(l.valeur) : '';
   return REGLAGES[cle].valide(v) ? v : REGLAGES[cle].defaut;
@@ -508,16 +511,69 @@ function fournisseursPublics_() {
     return { id: id, nom: f.nom, prix: f.prix, pret: !pr.manque.length, manque: pr.manque };
   });
 }
+/* ---------- prestataires de paiement : un prestataire = une entrée ci-dessous ----------
+   Pour l'instant : choix dans l'administration et vérification de la clé. La vente elle-même n'est pas encore codée.
+   mode « essai » ou « reel » d'après la clé ; verifier = un appel sans effet qui prouve que la clé est acceptée. */
+var PAIEMENTS = {
+  stripe: { nom: 'Stripe', cles: ['CLE_STRIPE'],
+    mode: function (p) { return /^(sk|rk)_live_/.test(p.CLE_STRIPE) ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://api.stripe.com/v1/balance', options: { method: 'get', headers: { Authorization: 'Bearer ' + p.CLE_STRIPE } } }; } },
+  mollie: { nom: 'Mollie', cles: ['CLE_MOLLIE'],
+    mode: function (p) { return /^live_/.test(p.CLE_MOLLIE) ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://api.mollie.com/v2/methods', options: { method: 'get', headers: { Authorization: 'Bearer ' + p.CLE_MOLLIE } } }; } },
+  paypal: { nom: 'PayPal', cles: ['PAYPAL_CLIENT_ID', 'PAYPAL_SECRET'],
+    mode: function (p) { return p.PAYPAL_MODE === 'reel' ? 'reel' : 'essai'; },
+    verifier: function (p) { return { url: 'https://' + (p.PAYPAL_MODE === 'reel' ? 'api-m' : 'api-m.sandbox') + '.paypal.com/v1/oauth2/token',
+      options: { method: 'post', contentType: 'application/x-www-form-urlencoded', payload: 'grant_type=client_credentials',
+        headers: { Authorization: 'Basic ' + Utilities.base64Encode(p.PAYPAL_CLIENT_ID + ':' + p.PAYPAL_SECRET) } } }; } }
+};
+function proprietesPaiement_(f) {
+  var sp = PropertiesService.getScriptProperties(), p = {}, manque = [];
+  f.cles.forEach(function (k) { var v = sp.getProperty(k); if (v) p[k] = v; else manque.push(k); });
+  var m = sp.getProperty('PAYPAL_MODE'); if (m) p.PAYPAL_MODE = m;
+  return { p: p, manque: manque };
+}
+function paiementsPublics_() {
+  return Object.keys(PAIEMENTS).map(function (id) {
+    var f = PAIEMENTS[id], pr = proprietesPaiement_(f);
+    return { id: id, nom: f.nom, pret: !pr.manque.length, manque: pr.manque, mode: pr.manque.length ? '' : f.mode(pr.p) };
+  });
+}
 function adminReglagesLire_(req) {
   admin_(req);
-  return { voix: { choisi: reglage_('voix_fournisseur'), fournisseurs: fournisseursPublics_(), langues: LANGUES_VOIX, essaiMax: CONFIG.ESSAI_VOIX_MAX } };
+  return { voix: { choisi: reglage_('voix_fournisseur'), fournisseurs: fournisseursPublics_(), langues: LANGUES_VOIX, essaiMax: CONFIG.ESSAI_VOIX_MAX },
+    paiement: { choisi: reglage_('paiement_fournisseur'), fournisseurs: paiementsPublics_() } };
 }
 function adminReglagesEnregistrer_(req) {
-  var g = admin_(req), id = String(req.voix_fournisseur || '');
-  if (!REGLAGES.voix_fournisseur.valide(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
-  if (id !== 'aucun') { var pr = proprietesVoix_(VOIX[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
-  reglageEcrire_('voix_fournisseur', id, g);
+  var g = admin_(req), id, pr;
+  if (req.voix_fournisseur !== undefined) {
+    id = String(req.voix_fournisseur);
+    if (!REGLAGES.voix_fournisseur.valide(id)) throw err_('voix', 'Fournisseur de voix inconnu.');
+    if (id !== 'aucun') { pr = proprietesVoix_(VOIX[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
+    reglageEcrire_('voix_fournisseur', id, g);
+  }
+  if (req.paiement_fournisseur !== undefined) {
+    id = String(req.paiement_fournisseur);
+    if (!REGLAGES.paiement_fournisseur.valide(id)) throw err_('paiement', 'Prestataire de paiement inconnu.');
+    if (id !== 'aucun') { pr = proprietesPaiement_(PAIEMENTS[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
+    reglageEcrire_('paiement_fournisseur', id, g);
+  }
   return adminReglagesLire_(req);
+}
+/* Vérifie qu'un prestataire accepte la clé installée (aucun paiement n'est créé) */
+function adminPaiementVerifier_(req) {
+  admin_(req);
+  var id = String(req.fournisseur || ''), f = PAIEMENTS[id];
+  if (!PAIEMENTS.hasOwnProperty(id)) throw err_('paiement', 'Prestataire de paiement inconnu.');
+  var pr = proprietesPaiement_(f);
+  if (pr.manque.length) throw err_('cle', 'Clé manquante pour ' + f.nom + ' : ' + pr.manque.join(', ') + '.');
+  var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-paiement') || 0);
+  if (n >= 20) throw err_('trop', 'Trop de vérifications. Réessayez dans une heure.');
+  cache.put('essais-paiement', String(n + 1), 3600);
+  var d = f.verifier(pr.p); d.options.muteHttpExceptions = true;
+  var code = UrlFetchApp.fetch(d.url, d.options).getResponseCode();
+  if (code !== 200) throw err_('paiement', f.nom + ' a refusé la clé (code ' + code + ').');
+  return { nom: f.nom, mode: f.mode(pr.p) };
 }
 /* Essai à l'oreille d'un fournisseur (même s'il n'est pas celui choisi) : texte court, nombre d'essais limité */
 function adminVoixTester_(req) {
@@ -530,7 +586,7 @@ function adminVoixTester_(req) {
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
 }
 
-var SANS_VERROU = { admin_voix_tester: true, photo_lire: true };
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
@@ -538,5 +594,5 @@ var ACTIONS = {
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
   tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
   photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
-  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_
+  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
 };

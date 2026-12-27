@@ -56,7 +56,7 @@ function charger() {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       newBlob: (octets, mime, nom) => ({ octets, mime, nom }),
       base64Decode: (t) => Array.from(Buffer.from(t, 'base64')).map((b) => (b > 127 ? b - 256 : b)),
-      base64Encode: (o) => Buffer.from(o.map((b) => (b + 256) % 256)).toString('base64'),
+      base64Encode: (o) => (typeof o === 'string' ? Buffer.from(o, 'utf8') : Buffer.from(o.map((b) => (b + 256) % 256))).toString('base64'),
       computeDigest: (algo, texte) => Array.from(crypto.createHash('sha256').update(texte, 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b))
     }
   };

@@ -55,3 +55,9 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Une photo n'est remise qu'au guide du tour, ou à un téléphone déjà entré avec un code encore valable (`photo_lire`). Le lecteur les garde sur le téléphone pour le hors-connexion.
 - Vidéo : un lien YouTube ou Vimeo par arrêt, réécrit sous une forme sûre ; tout autre lien est refusé. Le visiteur l'ouvre par « Voir la vidéo ».
 - Pas encore fait : paiement des photos au-delà de 100, sauvegarde quotidienne du dossier de photos.
+
+## Prestataire de paiement (ajout du 27/12/2026, pas encore en ligne)
+
+- Page d'administration, section « Paiement en ligne » : choix en un clic entre Stripe, Mollie, PayPal ou « pas de vente en ligne », et bouton « Vérifier la clé » (un appel de lecture chez le prestataire, aucun paiement créé).
+- Clés, uniquement dans les propriétés du script : `CLE_STRIPE` ; `CLE_MOLLIE` ; `PAYPAL_CLIENT_ID` et `PAYPAL_SECRET` (`PAYPAL_MODE` = `reel` pour sortir du bac à sable). Le mode essai ou réel est lu sur la clé.
+- Pas encore fait : la vente elle-même (page d'achat, confirmation du paiement, reversement aux guides, remboursements). Un script Google ne lit pas la signature des avis de paiement : le serveur devra redemander l'état de chaque paiement au prestataire.

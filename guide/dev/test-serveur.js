@@ -262,4 +262,37 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appelsWeb.length - n0 === m.length && Buffer.from(son.audio, 'base64').length === mp3.length * m.length, 'un appel par morceau, sons assemblés');
 }
 
+/* --- administration : choix du prestataire de paiement --- */
+{
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  let r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.paiement.choisi === 'aucun' && r.paiement.fournisseurs.map((f) => f.id).join() === 'stripe,mollie,paypal' && r.paiement.fournisseurs.every((f) => !f.pret && f.mode === ''), 'au départ : pas de vente en ligne, trois prestataires sans clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: g, paiement_fournisseur: 'stripe' }).erreur === 'interdit' && s.appel('admin_paiement_verifier', { jeton: g, fournisseur: 'stripe' }).erreur === 'interdit', 'fermé à un guide');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'stripe' }).erreur === 'cle', 'pas de prestataire sans clé');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'constructor' }).erreur === 'paiement', 'prestataire inconnu refusé');
+  s.proprietes.CLE_STRIPE = 'sk_test_secret123'; s.proprietes.CLE_MOLLIE = 'live_secret456'; s.proprietes.PAYPAL_CLIENT_ID = 'idpaypal';
+  r = s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'stripe' });
+  ok(r.paiement.choisi === 'stripe' && r.voix.choisi === 'aucun' && r.paiement.fournisseurs[0].mode === 'essai' && r.paiement.fournisseurs[1].mode === 'reel', 'Stripe choisi ; mode essai ou réel lu sur la clé ; le réglage des voix ne bouge pas');
+  ok(r.paiement.fournisseurs[2].pret === false && r.paiement.fournisseurs[2].manque.join() === 'PAYPAL_SECRET' && !JSON.stringify(r).includes('secret'), 'PayPal : secret manquant signalé ; aucune clé ne sort');
+  ok(s.appel('tours_lister', { jeton: g }).options.vente === true, 'vente annoncée ouverte');
+  s.web.reponse = () => ({ code: 200, texte: '{}' });
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'stripe' });
+  let d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.ok && r.mode === 'essai' && d.url === 'https://api.stripe.com/v1/balance' && d.options.method === 'get' && d.options.headers.Authorization === 'Bearer sk_test_secret123', 'Stripe : vérification par un appel de lecture');
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'mollie' }); d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.mode === 'reel' && d.url === 'https://api.mollie.com/v2/methods' && d.options.headers.Authorization === 'Bearer live_secret456', 'Mollie : vérification, mode réel');
+  ok(s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' }).erreur === 'cle', 'PayPal sans secret : pas d\'appel');
+  s.proprietes.PAYPAL_SECRET = 'secretpaypal';
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' }); d = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.mode === 'essai' && d.url === 'https://api-m.sandbox.paypal.com/v1/oauth2/token' && d.options.headers.Authorization === 'Basic ' + Buffer.from('idpaypal:secretpaypal').toString('base64') && d.options.payload === 'grant_type=client_credentials', 'PayPal : bac à sable par défaut');
+  s.proprietes.PAYPAL_MODE = 'reel';
+  s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'paypal' });
+  ok(s.appelsWeb[s.appelsWeb.length - 1].url === 'https://api-m.paypal.com/v1/oauth2/token', 'PayPal : adresse réelle si PAYPAL_MODE = reel');
+  s.web.reponse = () => ({ code: 401, texte: 'Invalid API Key' });
+  r = s.appel('admin_paiement_verifier', { jeton: a, fournisseur: 'stripe' });
+  ok(r.erreur === 'paiement' && /code 401/.test(r.message), 'clé refusée par le prestataire : expliqué');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'aucun' }).paiement.choisi === 'aucun' && s.appel('tours_lister', { jeton: g }).options.vente === false, 'retour à « pas de vente en ligne »');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');
