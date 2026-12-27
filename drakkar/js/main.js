@@ -522,7 +522,7 @@ const extras = createExtras({ S, rig, camera, hands, paddles, scene, fx, send: (
     pulse(undefined, 0.5, 60);
   },
 });
-window.__game.extras = extras; window.__game.camToggle = () => camToggle(); window.__game.getCP = () => CP; window.__game.gfxSet = (k, v) => { GX[k] = v; gfxApply(); }; window.__game.GX = GX; window.__game.onEvent = (e) => onEvent(e); window.__game.onFx = (e) => onFx(e); window.__game.applyWeather = (i) => applyWeather(i);
+window.__game.extras = extras; window.__game.camToggle = () => camToggle(); window.__game.getCP = () => CP; window.__game.gfxSet = (k, v) => { GX[k] = v; gfxApply(); }; window.__game.GX = GX; window.__game.forceOf = (sp, pad, xr) => forceOf(sp, pad, xr); window.__game.onEvent = (e) => onEvent(e); window.__game.onFx = (e) => onFx(e); window.__game.applyWeather = (i) => applyWeather(i);
 
 function endMatch(st) {
   S.ended = true;
@@ -771,11 +771,14 @@ function hitPart(p, hp, tp) { // plus de jambes : tête ou corps
   return segDist(p.mid, p.tip, tp) < 0.38 ? 'b' : null;
 }
 // Dégâts selon la force : en dessous d'une certaine vitesse, rien ; ensuite, plus on tape fort, plus ça fait mal.
-function forceDmg(i) {
-  const sp = P[i].speed, pad = HOLD[i] === 1, thr = !S.xr ? 1.6 : (pad ? 2.8 : 2.2);
+// Dégâts selon la force du coup : rien sous le seuil, puis proportionnel à la vitesse du bout de la pagaie (ou du poing), plafonné.
+// La vitesse est mesurée par rapport à son propre drakkar : avancer vite sur l'eau ne rend pas le coup plus fort.
+function forceOf(sp, pad, xr) {
+  const thr = !xr ? 1.6 : (pad ? 2.8 : 2.2);
   if (sp < thr) return 0;
   return clamp((sp - thr) * (pad ? 5.5 : 2.5) + 3, 3, pad ? 36 : 12);
 }
+function forceDmg(i) { return forceOf(Math.min(P[i].speed, P[i].velL.length() + 0.5), HOLD[i] === 1, S.xr); }
 // ---- ce que tient chaque main : 0 rien, 1 pagaie, 2 bouclier, 3 arc. On tient avec la gâchette latérale ; on lâche en la relâchant.
 const HOLD = [0, 0], HG = [false, false], backAnchor = new THREE.Object3D(); rig.add(backAnchor);
 const myBow = makeBow(); myBow.visible = false; hands[0].add(myBow);

@@ -109,16 +109,17 @@ export function createExtras(ctx) {
     if (!CH.told) { CH.told = true; setHud([{ t: 'Lance-le sur l\'ennemi et relâche !', size: 60, color: '#ffd76a' }], 2.2); }
     return true;
   }
-  function spawnFly(p, v, mine, k = 0, side = -1) {
+  function spawnFly(p, v, mine, k = 0, side = -1, pw = 1) { // pw : force du lancer (0,4 à 1,5), les dégâts en dépendent
     k = KINDS[k] ? k : 0;
     const m = mk(k); m.position.copy(p); scene.add(m);
-    CH.flying.push({ m, v: v.clone(), mine, t: 0, sq: 0, k, side });
+    CH.flying.push({ m, v: v.clone(), mine, t: 0, sq: 0, k, side, pw: Math.min(1.5, Math.max(0.3, +pw || 1)) });
     at(p); cry(k, 1.3); if (!k) fx.burst(p, 6, WHITE, 1.2, 0.025, 0.8, false);
   }
   function release(i, auto) {
     const c = held[i]; if (!c) return;
     const hk = c.userData.k | 0; c.getWorldPosition(_a); hands[i].remove(c); held[i] = null; paddles[i].visible = true; CH.respawn = 3; note('throw');
     const v = _b.copy(hv[i]).multiplyScalar(2.3); let sp = v.length();
+    const pw = auto ? 1 : Math.min(1.5, Math.max(0.4, sp / 7)); // un lancer mou fait moins mal, un lancer violent davantage
     // aide à la visée : si on lance à peu près vers un ennemi, le poulet y va, même de loin
     let best = null, ba = auto ? 9 : 0.4;
     if (sp > 1.6 || auto) for (const tg of ctx.targets()) { if (tg.side === ctx.mySide()) continue; tg.vk.headPos(_c).sub(_a); const d = _c.length(); const ang = auto ? d : Math.acos(Math.min(1, _c.dot(v) / (d * sp || 1))); if (ang < ba) { ba = ang; best = tg; } }
@@ -126,13 +127,13 @@ export function createExtras(ctx) {
       best.vk.headPos(_c); _c.y -= 0.15; const d = _c.distanceTo(_a), T = Math.max(0.35, d / Math.max(sp, 9));
       v.copy(_c).sub(_a).divideScalar(T); v.y += 0.5 * 7 * T;
     } else if (sp < 1.2) v.set(0, 1.5, 0).add(_d.set(0, 0, -1.5).applyQuaternion(camera.getWorldQuaternion(_q)));
-    spawnFly(_a, v, true, hk, ctx.mySide()); pulse(i, 0.9, 90);
-    send({ t: 'fx', k: 'chick', h: hk, team: ctx.myTeam(), p: [+_a.x.toFixed(2), +_a.y.toFixed(2), +_a.z.toFixed(2)], v: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)] });
+    spawnFly(_a, v, true, hk, ctx.mySide(), pw); pulse(i, 0.9, 90);
+    send({ t: 'fx', k: 'chick', h: hk, w: +pw.toFixed(2), team: ctx.myTeam(), p: [+_a.x.toFixed(2), +_a.y.toFixed(2), +_a.z.toFixed(2)], v: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)] });
   }
-  function onFx(m) { if (m.k === 'chick' && Array.isArray(m.p) && Array.isArray(m.v) && CH.flying.length < 12) spawnFly(_a.fromArray(m.p), _b.fromArray(m.v), false, m.h | 0, ctx.sideOfTeam(m.team === undefined ? -1 : m.team)); }
+  function onFx(m) { if (m.k === 'chick' && Array.isArray(m.p) && Array.isArray(m.v) && CH.flying.length < 12) spawnFly(_a.fromArray(m.p), _b.fromArray(m.v), false, m.h | 0, ctx.sideOfTeam(m.team === undefined ? -1 : m.team), m.w || 1); }
   // tir balistique vers un point (robots, et renvoi « baseball »)
   function ballistic(from, to, speed, out, g = 7) { const d = to.distanceTo(from), T = Math.max(0.4, d / speed); return out.copy(to).sub(from).divideScalar(T).setY((to.y - from.y) / T + 0.5 * g * T); }
-  function shoot(from, vel) { spawnFly(from, vel, true, 4, ctx.mySide()); send({ t: 'fx', k: 'chick', h: 4, team: ctx.myTeam(), p: [+from.x.toFixed(2), +from.y.toFixed(2), +from.z.toFixed(2)], v: [+vel.x.toFixed(2), +vel.y.toFixed(2), +vel.z.toFixed(2)] }); }
+  function shoot(from, vel) { const pw = Math.min(1, Math.max(0.3, 0.3 + (vel.length() - 14) / 40 * 0.7)); spawnFly(from, vel, true, 4, ctx.mySide(), pw); send({ t: 'fx', k: 'chick', h: 4, w: +pw.toFixed(2), team: ctx.myTeam(), p: [+from.x.toFixed(2), +from.y.toFixed(2), +from.z.toFixed(2)], v: [+vel.x.toFixed(2), +vel.y.toFixed(2), +vel.z.toFixed(2)] }); }
   function fire(from, vel) { spawnFly(from, vel, true, 5, ctx.mySide()); send({ t: 'fx', k: 'chick', h: 5, team: ctx.myTeam(), p: [+from.x.toFixed(2), +from.y.toFixed(2), +from.z.toFixed(2)], v: [+vel.x.toFixed(2), +vel.y.toFixed(2), +vel.z.toFixed(2)] }); }
   function throwFrom(from, to, k, team, err = 0.5, speed = 10) { if (CH.flying.length >= 12) return; _c.copy(to); _c.x += (Math.random() - 0.5) * 2 * err; _c.z += (Math.random() - 0.5) * 2 * err; _c.y -= 0.1; ballistic(from, _c, speed, _b, k === 4 ? 9.8 : 7); spawnFly(from, _b, true, k, ctx.sideOfTeam(team)); send({ t: 'fx', k: 'chick', h: k, team, p: [+from.x.toFixed(2), +from.y.toFixed(2), +from.z.toFixed(2)], v: [+_b.x.toFixed(2), +_b.y.toFixed(2), +_b.z.toFixed(2)] }); }
   function throwAuto() {
@@ -172,7 +173,7 @@ export function createExtras(ctx) {
       if (!done && f.t > 0.06 && ctx.amTarget() && f.side !== ctx.mySide()) {
         if (f.k === 4) { // flèche : pas de bouclier au tir à l'arc ; la tête fait bien plus mal que le corps
           camera.getWorldPosition(_c); const dh = sd(_c); _c.y -= 0.5;
-          if (dh < 0.3) { feathers(p, 4); ctx.hitMe(60, f.v, 0); done = true; } else if (sd(_c) < 0.4) { feathers(p, 4); ctx.hitMe(K.dmg, f.v, 0); done = true; }
+          if (dh < 0.3) { feathers(p, 4); ctx.hitMe(Math.round(60 * f.pw), f.v, 0); done = true; } else if (sd(_c) < 0.4) { feathers(p, 4); ctx.hitMe(Math.round(K.dmg * f.pw), f.v, 0); done = true; }
         } else if (ctx.shieldPos(_c).distanceTo(p) < 0.48) { feathers(p, f.k); sfx.boing(); ctx.blockFx(_c, 0); done = true; } // bouclier : large, pour arrêter un poulet sans viser au millimètre
         else {
           const pts = ctx.padPts(); let hitK = -1; for (let q = 0; q < 6; q++) if (pts[q] && pts[q].distanceTo(p) < 0.34) { hitK = q; break; }
@@ -187,17 +188,17 @@ export function createExtras(ctx) {
             } else { feathers(p, f.k); ctx.blockFx(_c.copy(p), hand); done = true; }
           } else {
             camera.getWorldPosition(_c); const dh = _c.distanceTo(p); _c.y -= 0.5;
-            if (dh < 0.4 || _c.distanceTo(p) < 0.42) { feathers(p, f.k); ctx.hitMe(K.dmg, f.v, K.stain ? (dh < 0.4 ? 1 : 2) : 0); done = true; }
+            if (dh < 0.4 || _c.distanceTo(p) < 0.42) { feathers(p, f.k); ctx.hitMe(Math.round(K.dmg * f.pw), f.v, K.stain ? (dh < 0.4 ? 1 : 2) : 0); done = true; }
           }
         }
       }
       // (2) les robots ennemis et le mannequin : c'est celui qui simule l'objet qui décide
       if (!done && f.mine && f.t > 0.06) for (const tg of ctx.targets()) {
         if (tg.human || tg.side === f.side) continue;
-        if (f.k === 4) { tg.vk.headPos(_c); tg.vk.torsoPos(_d); const hd = sd(_c) < 0.3; if (hd || sd(_d) < 0.42) { feathers(p, 4); ctx.chickHit(tg.id, f.v, hd ? 60 : K.dmg, 0); if (f.side === ctx.mySide() || tg.id === 'dummy') award('chicken'); done = true; break; } continue; }
+        if (f.k === 4) { tg.vk.headPos(_c); tg.vk.torsoPos(_d); const hd = sd(_c) < 0.3; if (hd || sd(_d) < 0.42) { feathers(p, 4); ctx.chickHit(tg.id, f.v, Math.round((hd ? 60 : K.dmg) * f.pw), 0); if (f.side === ctx.mySide() || tg.id === 'dummy') award('chicken'); done = true; break; } continue; }
         if (tg.vk.shieldPos(_c).distanceTo(p) < 0.3) { feathers(p, f.k); sfx.boing(); ctx.parried(tg.id, _c); done = true; break; }
         tg.vk.headPos(_c); const dh = _c.distanceTo(p); tg.vk.torsoPos(_d);
-        if (dh < 0.46 || _d.distanceTo(p) < 0.5) { feathers(p, f.k); ctx.chickHit(tg.id, f.v, K.dmg, K.stain ? (dh < 0.46 ? 1 : 2) : 0); if (f.side === ctx.mySide() || tg.id === 'dummy') award('chicken'); done = true; break; }
+        if (dh < 0.46 || _d.distanceTo(p) < 0.5) { feathers(p, f.k); ctx.chickHit(tg.id, f.v, Math.round(K.dmg * f.pw), K.stain ? (dh < 0.46 ? 1 : 2) : 0); if (f.side === ctx.mySide() || tg.id === 'dummy') award('chicken'); done = true; break; }
       }
       // (3) les autres joueurs : simple effet visuel, c'est eux qui décident chez eux
       if (!done && f.t > 0.1) for (const tg of ctx.targets()) { if (!tg.human || tg.side === f.side) continue; if (tg.vk.headPos(_c).distanceTo(p) < 0.4) { feathers(p, f.k); done = true; break; } }

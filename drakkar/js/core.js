@@ -179,7 +179,7 @@ export function createGame(io) {
   function selfHit(p, m) {
     if (phase !== 'match') return; const v = roster.find(x => x.pid === p.id && x.human); if (!v || !v.alive) return;
     const now = Date.now(); if (v.lastSelf && now - v.lastSelf < 250) return; v.lastSelf = now;
-    const dmg = Math.max(3, Math.min(arc ? 70 : 30, Number(m.dmg) || 8)); v.hp -= dmg;
+    const dmg = Math.max(3, Math.min(arc ? 70 : 30, Number(m.dmg) || 8)); v.hp = Math.max(0, v.hp - dmg);
     broadcast({ t: 'dmg', id: v.id, hp: Math.max(0, v.hp), fx: 'bump', part: 'h', by: 'obj', dir: Array.isArray(m.dir) ? m.dir.slice(0, 3) : [0, 0, 1] });
     if (v.hp <= 0) { v.alive = false; broadcast({ t: 'fall', id: v.id, by: 'obj' }); checkEnd(); }
   }
@@ -307,7 +307,7 @@ export function createGame(io) {
         }
         case 'kr': if (kr && !kr.off && phase === 'match') { kr.off = true; broadcast({ t: 'ev', k: 'krhit' }); } break;
         case 'name': { const n = String(m.n || '').replace(/[^\p{L}\p{N} _\-]/gu, '').slice(0, 14).trim(); if (n) { p.name = n; pushState(); } break; }
-        case 'fx': { const vec = (q) => Array.isArray(q) && q.length === 3 && q.every(n => typeof n === 'number' && Math.abs(n) < 500) ? q : undefined; broadcast({ t: 'fx', from: id, k: String(m.k || '').slice(0, 12), id: m.id, team: m.team, h: m.h | 0, p: vec(m.p), v: vec(m.v) }, id); break; } // effets sans conséquence sur les règles (tambour, fiente de mouette)
+        case 'fx': { const vec = (q) => Array.isArray(q) && q.length === 3 && q.every(n => typeof n === 'number' && Math.abs(n) < 500) ? q : undefined; broadcast({ t: 'fx', from: id, k: String(m.k || '').slice(0, 12), id: m.id, team: m.team, h: m.h | 0, w: typeof m.w === 'number' ? Math.min(1.5, Math.max(0.3, m.w)) : undefined, p: vec(m.p), v: vec(m.v) }, id); break; } // effets sans conséquence sur les règles (tambour, fiente de mouette)
         case 'rtc': if (all.has(m.to)) io.send(m.to, { t: 'rtc', from: id, d: m.d }); break;
         case 'ping': io.send(id, { t: 'pong', n: m.n }); break;
       }
