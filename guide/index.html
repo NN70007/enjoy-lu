@@ -8,8 +8,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js"></script>
-<script src="lib/ecrans.js"></script>
+<script src="lib/ecrans-langues.js?v=20261227a"></script>
+<script src="lib/ecrans.js?v=20261227a"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -275,13 +275,13 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js"></script>
-<script src="lib/qrcode.js"></script>
+<script src="config.js?v=20261227a"></script>
+<script src="lib/qrcode.js?v=20261227a"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
   'use strict';
-  const CFG = window.GUIDE_CONFIG || {}, API = CFG.API_URL || '/api-local';
+  const CFG = window.GUIDE_CONFIG || {}, API = /^(localhost|127\.)/.test(location.hostname) ? '/api-local' : (CFG.API_URL || '/api-local');   /* en local, toujours le serveur d'essai */
   const $ = (id) => document.getElementById(id);
   const stock = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },

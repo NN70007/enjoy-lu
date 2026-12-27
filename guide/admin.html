@@ -71,11 +71,11 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     <p class="gris">Une clé se colle dans le script Google : Paramètres du projet, puis Propriétés du script. Elle n'apparaît jamais dans cette page.</p>
   </div>
 </main>
-<script src="config.js"></script>
+<script src="config.js?v=20261227a"></script>
 <script>
 (function () {
   'use strict';
-  const CFG = window.GUIDE_CONFIG || {}, API = CFG.API_URL || '/api-local';
+  const CFG = window.GUIDE_CONFIG || {}, API = /^(localhost|127\.)/.test(location.hostname) ? '/api-local' : (CFG.API_URL || '/api-local');   /* en local, toujours le serveur d'essai */
   const $ = (id) => document.getElementById(id);
   const el = (tag, props, enfants) => {
     const n = document.createElement(tag);
