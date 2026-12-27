@@ -47,3 +47,11 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - La page d'administration reste en français.
 - Tout nouveau texte d'écran doit être ajouté au dictionnaire. Contrôles : `node guide/dev/test-ecrans.js` et, avec `COLLECTE=1 node guide/dev/serveur-local.js`, le relevé des textes affichés (`/tmp/textes.json`) à passer en argument.
 - Les traductions des écrans ont été écrites par Claude et n'ont pas été relues par une personne de langue russe ou anglaise.
+
+## Photos et lien vidéo (ajout du 27/12/2026, pas encore en ligne)
+
+- Photos : jusqu'à 5 par arrêt et 100 par tour. Le téléphone du guide les réduit (1 600 points de côté, moins de 420 Ko) avant l'envoi.
+- Elles sont rangées dans un dossier Drive privé du script (propriété `DOSSIER_MEDIAS`, créé au premier dépôt) et suivies dans la feuille `Medias`. Le script demandera donc l'autorisation Drive.
+- Une photo n'est remise qu'au guide du tour, ou à un téléphone déjà entré avec un code encore valable (`photo_lire`). Le lecteur les garde sur le téléphone pour le hors-connexion.
+- Vidéo : un lien YouTube ou Vimeo par arrêt, réécrit sous une forme sûre ; tout autre lien est refusé. Le visiteur l'ouvre par « Voir la vidéo ».
+- Pas encore fait : paiement des photos au-delà de 100, sauvegarde quotidienne du dossier de photos.

@@ -115,6 +115,13 @@ button.danger{background:var(--red);color:#fff}
 .acces .langues[hidden]{display:none}
 .acces .langues button{background:var(--surface);color:var(--fg);border:1px solid var(--line)}
 .titrebar button{border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;border-radius:8px;min-height:32px;padding:0 10px;margin-left:8px}
+.medias{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 0 4px;-webkit-overflow-scrolling:touch}
+.medias[hidden]{display:none}
+.medias img{height:170px;max-width:86%;flex:none;border-radius:12px;object-fit:cover;scroll-snap-align:start;background:var(--line)}
+.medias a{flex:none;align-self:center;display:flex;align-items:center;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);color:var(--fg);font-weight:600;text-decoration:none;scroll-snap-align:start}
+.plein-ecran{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;border:0;padding:0;width:100%}
+.plein-ecran[hidden]{display:none}
+.plein-ecran img{max-width:100%;max-height:100%}
 .acces .bas{margin-top:auto;color:var(--muted);font-size:13px;line-height:1.5}
 .titrebar{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);font-size:14px}
 .titrebar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -150,6 +157,7 @@ button.danger{background:var(--red);color:#fff}
   <div class="player-inner">
     <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS inactif · appuyez sur Démarrer</span></div>
     <div class="now" id="now">Prêt pour la balade</div>
+    <div class="medias" id="medias" hidden></div>
     <div class="next" id="next"></div>
     <div class="next" id="prog" hidden></div>
     <div class="row">
@@ -228,6 +236,7 @@ button.danger{background:var(--red);color:#fff}
 </div>
 
 <script src="../guide/lib/ecrans.js"></script>
+<button class="plein-ecran" id="pleinEcran" hidden aria-label="Fermer la photo"><img alt="" id="pleinImg"></button>
 <script src="../guide/config.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
@@ -237,7 +246,7 @@ function demarrerLecteur(TOUR) {
 const KEY = 't-' + TOUR.id + '-';
 const VILLE = TOUR.ville || TOUR.titre;
 const LANGUE = TOUR.langue || 'fr';
-const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom }));
+const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom, photos: a.photos || [], video: a.video || '' }));
 const WAYPOINTS = STOPS.map(s => [s.lat, s.lon]);
 let TRACK = (TOUR.trace && TOUR.trace.length > 1) ? TOUR.trace.slice() : (WAYPOINTS.length > 1 ? WAYPOINTS.slice() : [WAYPOINTS[0], WAYPOINTS[0]]);
 const INTRO = TOUR.intro || ('Bienvenue. Voici la visite : ' + TOUR.titre + '. Je vous parlerai à chaque étape ; si je reste silencieux, appuyez sur Écouter.');
@@ -414,6 +423,7 @@ function play(stop, manual) {
   $('now').textContent = stop.name; $('stopBtn').hidden = false;
   if (pins[stop.id] && map) pins[stop.id].openPopup();
   renderList();
+  montrerMedias(stop);
   speak(stop.text, () => {
     current = null; $('stopBtn').hidden = true;
     $('now').textContent = 'En route…';
@@ -968,6 +978,31 @@ renderList();
     if (d) { if (!o.intro) o.intro = d[0].replace('{t}', o.titre); if (!o.fin) o.fin = d[1]; }
     return o;
   }
+  /* Photos et vidéo d'un arrêt. Les photos sont demandées au serveur avec le code du visiteur, puis gardées sur le téléphone pour le hors-connexion. */
+  let preuve = null;
+  async function photo(pid) {
+    const cle = location.origin + '/__photo/' + id + '/' + pid;
+    let boite = null; try { boite = await caches.open('t-photos'); const r = await boite.match(cle); if (r) return URL.createObjectURL(await r.blob()); } catch (e) {}
+    if (!preuve) return null;
+    let r; try { r = await api('photo_lire', Object.assign({ id: pid }, preuve)); } catch (e) { return null; }
+    if (!r.ok) return null;
+    const octets = Uint8Array.from(atob(r.image), (c) => c.charCodeAt(0)), blob = new Blob([octets], { type: 'image/jpeg' });
+    try { if (boite) await boite.put(cle, new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } })); } catch (e) {}
+    return URL.createObjectURL(blob);
+  }
+  window.montrerMedias = function (stop) {
+    const z = el('medias'); z.textContent = '';
+    (stop.photos || []).forEach((pid, i) => {
+      const im = document.createElement('img'); im.alt = 'Photo ' + (i + 1); im.loading = 'lazy';
+      im.onclick = () => { if (im.src) { el('pleinImg').src = im.src; el('pleinEcran').hidden = false; } };
+      photo(pid).then((u) => { if (u) im.src = u; else im.remove(); });
+      z.appendChild(im);
+    });
+    if (stop.video) { const a = document.createElement('a'); a.href = stop.video; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Voir la vidéo'; z.appendChild(a); }
+    z.hidden = !z.children.length;
+  };
+  el('pleinEcran').onclick = () => { el('pleinEcran').hidden = true; };
+  async function precharger(t) { for (const a of (t.arrets || [])) for (const pid of (a.photos || [])) { const u = await photo(pid); if (u) URL.revokeObjectURL(u); } }
   function lancer(d, horsLigne) {
     const origine = d.tour.langue || 'fr', choix = [origine].concat(languesPretes(d.tour)), cle = 't-' + id + '-langue';
     let c = stock.get(cle);
@@ -988,6 +1023,7 @@ renderList();
     el('tGuide').textContent = d.apercu ? 'Aperçu du guide' : (horsLigne ? 'Hors connexion' : (d.guide ? 'par ' + d.guide : ''));
     if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     demarrerLecteur(d.tour);
+    if (!horsLigne) setTimeout(() => precharger(d.tour), 3000);
   }
   function enCache() {
     try { const d = JSON.parse(stock.get('t-' + id + '-contenu') || 'null'); if (d && d.tour && d.fin && Date.now() < d.fin) return d; } catch (e) {}
@@ -1004,6 +1040,7 @@ renderList();
     }
     el('aBtn').disabled = false;
     if (r.ok) {
+      preuve = { tour: id, code: code, appareil: appareil() };
       stock.set('t-' + id + '-code', code);
       stock.set('t-' + id + '-contenu', JSON.stringify({ tour: r.tour, guide: r.guide, fin: r.fin }));
       lancer(r); return true;
@@ -1018,7 +1055,7 @@ renderList();
     if (!id) { el('aTitre').textContent = 'Lien incomplet'; el('aErr').textContent = 'Demandez à votre guide le lien complet de la visite.'; return; }
     const jeton = stock.get('guide-jeton');
     if (q.get('apercu') && jeton) {
-      try { const r = await api('tour_apercu', { jeton: jeton, id: id }); if (r.ok) return lancer(r); } catch (e) {}
+      try { const r = await api('tour_apercu', { jeton: jeton, id: id }); if (r.ok) { preuve = { jeton: jeton }; return lancer(r); } } catch (e) {}
     }
     let info = null;
     try { info = await api('tour_info', { tour: id }); } catch (e) {}

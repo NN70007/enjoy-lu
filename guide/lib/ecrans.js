@@ -48,6 +48,15 @@
     'Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier.': ['Write here what you tell in front of this place. To dictate, tap the microphone on the keyboard.', 'Напишите здесь то, что вы рассказываете у этого места. Чтобы надиктовать, коснитесь микрофона на клавиатуре.'],
     'Comptez 150 à 250 mots pour une à deux minutes d\'écoute.': ['Allow 150 to 250 words for one to two minutes of listening.', 'На одну-две минуты звучания нужно 150–250 слов.'],
     'Distance de déclenchement': ['Trigger distance', 'Расстояние срабатывания'], 'Supprimer cet arrêt': ['Delete this stop', 'Удалить эту остановку'],
+    /* --- photos et vidéo --- */
+    'Photos': ['Photos', 'Фотографии'], 'Ajouter des photos': ['Add photos', 'Добавить фотографии'],
+    'Vos photos sont allégées automatiquement avant l\'envoi. Le visiteur les voit en arrivant devant le lieu.': ['Your photos are made lighter automatically before upload. The visitor sees them on arriving at the place.', 'Перед отправкой фотографии автоматически уменьшаются. Посетитель видит их, когда подходит к месту.'],
+    'Vidéo (facultatif)': ['Video (optional)', 'Видео (необязательно)'], 'Collez un lien YouTube ou Vimeo': ['Paste a YouTube or Vimeo link', 'Вставьте ссылку на YouTube или Vimeo'],
+    'Mettez votre vidéo sur YouTube en « non répertoriée », puis collez son lien ici. Elle se lit seulement avec du réseau.': ['Upload your video to YouTube as "unlisted", then paste its link here. It only plays with a connection.', 'Загрузите видео на YouTube с доступом «по ссылке» и вставьте ссылку сюда. Видео воспроизводится только при наличии связи.'],
+    'Lien non reconnu : collez un lien YouTube ou Vimeo.': ['Link not recognised: paste a YouTube or Vimeo link.', 'Ссылка не распознана: вставьте ссылку на YouTube или Vimeo.'],
+    'Cette photo n\'a pas pu être lue.': ['This photo could not be read.', 'Не удалось прочитать эту фотографию.'], 'Cette image n\'est pas une photo JPEG valide.': ['This image is not a valid JPEG photo.', 'Это изображение не является корректной фотографией JPEG.'],
+    'Cette photo est trop lourde.': ['This photo is too large.', 'Эта фотография слишком большая.'], 'Photo introuvable.': ['Photo not found.', 'Фотография не найдена.'],
+    'Voir la vidéo': ['Watch the video', 'Смотреть видео'], 'Fermer la photo': ['Close the photo', 'Закрыть фотографию'],
     /* --- langues --- */
     'Langues': ['Languages', 'Языки'], 'Retour aux langues': ['Back to languages', 'Назад к языкам'], 'Ajouter une langue': ['Add a language', 'Добавить язык'], 'Traduire': ['Translate', 'Перевести'],
     'Vous écrivez la traduction vous-même, arrêt par arrêt. La traduction automatique arrive dans une prochaine étape.': ['You write the translation yourself, stop by stop. Automatic translation is coming in a later version.', 'Вы пишете перевод сами, остановка за остановкой. Автоматический перевод появится в одной из следующих версий.'],
@@ -146,6 +155,9 @@
     [/^jusqu'au (.+)$/, ['until $1', 'до $1']], [/^Valable jusqu'au (.+)$/, ['Valid until $1', 'Действует до $1']],
     [/^(\d+) textes? sur (\d+) traduits?$/, ['$1 of $2 texts translated', 'переведено текстов: $1 из $2']],
     [/^(\d+) textes? à mettre à jour$/, ['$1 {1|text|texts} to update', 'нужно обновить текстов: $1']],
+    [/^Photo (\d+)$/, ['Photo $1', 'Фотография $1']], [/^Retirer la photo (\d+)$/, ['Remove photo $1', 'Убрать фотографию $1']],
+    [/^(\d+) sur (\d+) pour cet arrêt$/, ['$1 of $2 for this stop', '$1 из $2 для этой остановки']], [/^Photos de ce tour : (\d+) sur (\d+)$/, ['Photos in this tour: $1 of $2', 'Фотографий в этом туре: $1 из $2']],
+    [/^Envoi de la photo (\d+) sur (\d+)…$/, ['Uploading photo $1 of $2…', 'Отправка фотографии $1 из $2…']], [/^Ce tour a atteint ses (\d+) photos\.$/, ['This tour has reached its $1 photos.', 'В этом туре уже $1 фотографий — это максимум.']],
     [/^Arrêt (\d+)$/, ['Stop $1', 'Остановка $1']],
     [/^Vous écrivez ce tour en (.+) \(modifiable dans les réglages du tour\)\.$/, ['You write this tour in $1 (can be changed in the tour settings).', 'Вы пишете этот тур на языке: $1 (можно изменить в настройках тура).']],
     [/^(.+) seulement$/, ['$1 only', 'только $1']],
@@ -202,7 +214,7 @@
   }
 
   /* ----- application à la page ----- */
-  var ATTR = ['placeholder', 'aria-label', 'title'];
+  var ATTR = ['placeholder', 'aria-label', 'title', 'alt'];
   var origine = new WeakMap(), ecrit = new WeakMap(), courante = 'fr', observateur = null, titreFr = null;
   function ignore(el, contenu) { for (; el && el.nodeType === 1; el = el.parentNode) { var n = el.nodeName; if (n === 'SCRIPT' || n === 'STYLE' || (contenu && n === 'TEXTAREA') || el.getAttribute('translate') === 'no') return true; } return false; }
   function texte(n) {

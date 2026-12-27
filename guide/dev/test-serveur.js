@@ -150,6 +150,53 @@ const tourExemple = (plus) => Object.assign({
   ok(rg.ok && s.appel('tour_lire', { jeton: a, id: rg.id }).tour.arrets[19].t.de.texte.length === 3000, 'tour de 20 arrêts en 4 langues enregistré et relu');
 }
 
+/* --- photos et lien vidéo --- */
+{
+  const s = charger(), a = connecter(s, 'a@exemple.lu'), b = connecter(s, 'b@exemple.lu');
+  const jpeg = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(n, 7)]).toString('base64');
+  const id = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  ok(s.appel('photo_ajouter', { tour: id, image: jpeg(500) }).erreur === 'session', 'pas de dépôt sans connexion');
+  ok(s.appel('photo_ajouter', { jeton: b, tour: id, image: jpeg(500) }).erreur === 'introuvable', 'pas de dépôt dans le tour d\'un autre');
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id, image: Buffer.from('<html><script>alert(1)</script>'.repeat(10)).toString('base64') }).erreur === 'photo', 'fichier qui n\'est pas une photo refusé');
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(700000) }).erreur === 'photo', 'photo trop lourde refusée');
+  const p1 = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(2000) }), p2 = s.appel('photo_ajouter', { jeton: a, tour: id, image: jpeg(3000) });
+  ok(p1.ok && /^[a-z0-9]{12}$/.test(p1.id) && p2.photos.prises === 2 && p2.photos.limite === 100, 'deux photos déposées, compteur à jour');
+  ok(Object.keys(s.dossiers).length === 1 && Object.keys(s.fichiers).length === 2 && s.proprietes.DOSSIER_MEDIAS, 'un seul dossier privé, deux fichiers');
+  const autre = s.appel('tour_enregistrer', { jeton: b, tour: tourExemple() }).id, pb = s.appel('photo_ajouter', { jeton: b, tour: autre, image: jpeg(1000) }).id;
+  const t = tourExemple({ id, publie: true });
+  t.arrets[0].photos = [p1.id, p2.id, pb, 'inconnu00000', '../../etc', p1.id]; t.arrets[0].video = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10';
+  t.arrets[1].video = 'javascript:alert(1)';
+  ok(s.appel('tour_enregistrer', { jeton: a, tour: t }).ok, 'tour enregistré avec photos et vidéo');
+  let lu = s.appel('tour_lire', { jeton: a, id });
+  ok(lu.tour.arrets[0].photos.join() === [p1.id, p2.id].join() && lu.photos.prises === 2, 'seules les photos de ce tour sont gardées (pas celles d\'un autre guide, ni les fausses)');
+  ok(lu.tour.arrets[0].video === 'https://youtu.be/dQw4w9WgXcQ' && lu.tour.arrets[1].video === '', 'lien YouTube réécrit, lien dangereux écarté');
+  const v = (u) => s.ctx.video_(u);
+  ok(v('https://youtu.be/dQw4w9WgXcQ?si=x') === 'https://youtu.be/dQw4w9WgXcQ' && v('https://youtube.com/shorts/dQw4w9WgXcQ') === 'https://youtu.be/dQw4w9WgXcQ' && v('https://vimeo.com/123456789') === 'https://vimeo.com/123456789', 'formes de liens acceptées');
+  ok(v('https://evil.example/youtu.be/dQw4w9WgXcQ') === '' && v('https://youtu.be.evil.example/dQw4w9WgXcQ') === '' && v('https://vimeo.com/abc') === '' && v('') === '', 'autres sites refusés');
+  ok(Buffer.from(s.appel('photo_lire', { jeton: a, id: p1.id }).image, 'base64').length === 2004, 'le guide relit sa photo');
+  ok(s.appel('photo_lire', { jeton: b, id: p1.id }).erreur === 'introuvable', 'un autre guide ne la lit pas');
+  /* visiteur */
+  const code = s.appel('code_creer', { jeton: a, tour: id }).code.code, tel = 'tel-00000001';
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p1.id }).erreur === 'expire', 'pas de photo avant d\'être entré dans la visite');
+  ok(s.appel('photo_lire', { tour: id, code: 'ZZZZZZ', appareil: tel, id: p1.id }).erreur === 'code', 'pas de photo sans code');
+  ok(s.appel('tour_ouvrir', { tour: id, code, appareil: tel }).tour.arrets[0].photos.length === 2, 'le visiteur reçoit la liste des photos');
+  ok(Buffer.from(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p2.id }).image, 'base64').length === 3004, 'le visiteur entré reçoit la photo');
+  ok(s.appel('photo_lire', { tour: id, code, appareil: 'tel-00000002', id: p2.id }).erreur === 'code', 'un autre téléphone avec le même code ne reçoit rien');
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: pb }).erreur === 'introuvable', 'pas de photo d\'un autre tour');
+  s.horloge.t += 73 * H;
+  ok(s.appel('photo_lire', { tour: id, code, appareil: tel, id: p2.id }).erreur === 'expire', 'code expiré : plus de photo');
+  /* suppression */
+  ok(s.appel('photo_supprimer', { jeton: b, id: p1.id }).erreur === 'introuvable', 'un autre guide ne supprime pas la photo');
+  ok(s.appel('photo_supprimer', { jeton: a, id: p1.id }).photos.prises === 1 && s.appel('photo_lire', { jeton: a, id: p1.id }).erreur === 'introuvable', 'photo supprimée');
+  ok(Object.values(s.fichiers).filter((f) => f.corbeille).length === 1, 'le fichier part à la corbeille');
+  ok(s.appel('tour_supprimer', { jeton: a, id }).ok && Object.values(s.fichiers).filter((f) => f.corbeille).length === 2 && s.feuilles.Medias._lignes.length === 2, 'tour supprimé : ses photos aussi, pas celles des autres');
+  /* limite par tour */
+  s.ctx.CONFIG.PHOTOS_PAR_TOUR = 2;
+  const id2 = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple() }).id;
+  s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) }); s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) });
+  ok(s.appel('photo_ajouter', { jeton: a, tour: id2, image: jpeg(500) }).erreur === 'limite_photos', 'limite de photos par tour');
+}
+
 /* --- administration : choix du fournisseur de voix --- */
 {
   const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu, Autre@exemple.lu';

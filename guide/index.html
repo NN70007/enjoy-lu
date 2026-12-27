@@ -182,6 +182,20 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <label for="aNom">Nom du lieu<input type="text" id="aNom" maxlength="120"></label>
     <label for="aTexte">Ce que le visiteur entend<textarea id="aTexte" rows="9" maxlength="6000" placeholder="Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier."></textarea></label>
     <p class="petit" id="aCompte"></p>
+    <div class="carte">
+      <div class="rang"><h2 class="etire">Photos</h2><span class="petit" id="phCompte"></span></div>
+      <div id="phGrille" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+      <button type="button" id="phAjout">Ajouter des photos</button>
+      <input type="file" id="phFichier" accept="image/*" multiple hidden>
+      <p class="petit">Vos photos sont allégées automatiquement avant l'envoi. Le visiteur les voit en arrivant devant le lieu.</p>
+      <p class="petit" id="phTour"></p>
+      <div class="msg" id="phMsg" role="alert"></div>
+    </div>
+    <div class="carte">
+      <label for="aVideo">Vidéo (facultatif)<input type="text" id="aVideo" inputmode="url" autocomplete="off" placeholder="Collez un lien YouTube ou Vimeo"></label>
+      <p class="petit">Mettez votre vidéo sur YouTube en « non répertoriée », puis collez son lien ici. Elle se lit seulement avec du réseau.</p>
+      <div class="msg" id="vidMsg" role="alert"></div>
+    </div>
     <div>
       <div class="rang" style="justify-content:space-between"><label for="aRayon" style="flex-direction:row">Distance de déclenchement</label><span class="gris" id="aRayonTxt"></span></div>
       <input type="range" id="aRayon" min="15" max="150" step="5">
@@ -265,6 +279,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     return n;
   };
   let jeton = stock.get('guide-jeton'), guide = null, tours = [], quota = null;
+  let photosTour = null; const vignettes = {};
   let tour = null, arretCourant = -1, type = 'client', places = 10, heures = 72, codeGroupe = null, minuterie = null;
 
   /* ---------- serveur ---------- */
@@ -340,7 +355,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function ouvrirTour(id, vue) {
     const r = await api('tour_lire', { id: id });
     if (!r.ok) return;
-    tour = r.tour;
+    tour = r.tour; photosTour = r.photos || null;
     if (vue === 'vPartage') ouvrirPartage(); else ouvrirEditeur();
   }
 
@@ -455,6 +470,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     arretCourant = i; const a = tour.arrets[i];
     $('aTitre').textContent = 'Arrêt ' + (i + 1);
     $('aNom').value = a.nom; $('aTexte').value = a.texte || ''; $('aRayon').value = Math.min(150, a.rayon || 40);
+    $('aVideo').value = a.video || ''; $('vidMsg').textContent = ''; $('phMsg').textContent = ''; majPhotos();
     majArret(); montrer('vArret');
   }
   function majArret() {
@@ -465,6 +481,68 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   $('aNom').addEventListener('input', () => { tour.arrets[arretCourant].nom = $('aNom').value; sauver(); });
   $('aTexte').addEventListener('input', () => { tour.arrets[arretCourant].texte = $('aTexte').value; majArret(); sauver(); });
   $('aRayon').addEventListener('input', () => { tour.arrets[arretCourant].rayon = Number($('aRayon').value); majArret(); sauver(); });
+  /* ---------- photos et vidéo d'un arrêt ---------- */
+  const MAX_PHOTOS_ARRET = 5;
+  async function vignette(id) {
+    if (!vignettes[id]) { const r = await api('photo_lire', { id: id }); if (!r.ok) return null; vignettes[id] = 'data:image/jpeg;base64,' + r.image; }
+    return vignettes[id];
+  }
+  function majPhotos() {
+    const a = tour.arrets[arretCourant]; a.photos = a.photos || [];
+    const g = $('phGrille'); g.textContent = '';
+    a.photos.forEach((id, i) => {
+      const img = el('img', { alt: 'Photo ' + (i + 1), style: 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--ligne);display:block' });
+      vignette(id).then((u) => { if (u) img.src = u; });
+      g.appendChild(el('div', { style: 'position:relative' }, [img,
+        el('button', { type: 'button', text: '×', 'aria-label': 'Retirer la photo ' + (i + 1), style: 'position:absolute;top:4px;right:4px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:rgba(20,33,61,.8);color:#fff;font-size:22px',
+          onclick: async () => {
+            a.photos = a.photos.filter((x) => x !== id); majPhotos();
+            const r = await api('photo_supprimer', { id: id }); if (r.ok) photosTour = r.photos;
+            delete vignettes[id]; majPhotos(); sauver();
+          } })]));
+    });
+    $('phCompte').textContent = a.photos.length + ' sur ' + MAX_PHOTOS_ARRET + ' pour cet arrêt';
+    $('phTour').textContent = photosTour ? 'Photos de ce tour : ' + photosTour.prises + ' sur ' + photosTour.limite : '';
+    $('phAjout').disabled = a.photos.length >= MAX_PHOTOS_ARRET || !!(photosTour && photosTour.prises >= photosTour.limite);
+  }
+  /* Réduit une photo du téléphone à 1 600 points de côté et environ 400 Ko, dans le bon sens */
+  async function alleger(fichier) {
+    let src = null;
+    if (window.createImageBitmap) { try { src = await createImageBitmap(fichier, { imageOrientation: 'from-image' }); } catch (e) { src = null; } }
+    if (!src) src = await new Promise((oui, non) => { const im = new Image(); im.onload = () => oui(im); im.onerror = non; im.src = URL.createObjectURL(fichier); });
+    const L = src.width || src.naturalWidth, H = src.height || src.naturalHeight;
+    for (const cote of [1600, 1200, 900]) {
+      const k = Math.min(1, cote / Math.max(L, H)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(L * k)); c.height = Math.max(1, Math.round(H * k));
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      for (const q of [0.8, 0.65, 0.5]) { const b = c.toDataURL('image/jpeg', q).split(',')[1]; if (b.length * 0.75 <= 420000) return b; }
+    }
+    throw new Error('trop lourde');
+  }
+  $('phAjout').onclick = () => $('phFichier').click();
+  $('phFichier').addEventListener('change', async () => {
+    const a = tour.arrets[arretCourant], fichiers = Array.from($('phFichier').files || []).slice(0, MAX_PHOTOS_ARRET - (a.photos || []).length);
+    $('phFichier').value = ''; $('phMsg').className = 'msg bon'; $('phAjout').disabled = true;
+    for (let i = 0; i < fichiers.length; i++) {
+      $('phMsg').className = 'msg bon'; $('phMsg').textContent = 'Envoi de la photo ' + (i + 1) + ' sur ' + fichiers.length + '…';
+      let image; try { image = await alleger(fichiers[i]); } catch (e) { $('phMsg').className = 'msg'; $('phMsg').textContent = 'Cette photo n\'a pas pu être lue.'; break; }
+      const r = await api('photo_ajouter', { tour: tour.id, image: image });
+      if (!r.ok) { $('phMsg').className = 'msg'; $('phMsg').textContent = r.message; break; }
+      vignettes[r.id] = 'data:image/jpeg;base64,' + image; photosTour = r.photos; a.photos.push(r.id); majPhotos(); sauver();
+      if (i === fichiers.length - 1) $('phMsg').textContent = '';
+    }
+    majPhotos();
+  });
+  const lienVideo = (v) => { let m;
+    if ((m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/.exec(v))) return 'https://youtu.be/' + m[1];
+    if ((m = /^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{6,12})(?:[?#\/].*)?$/.exec(v))) return 'https://vimeo.com/' + m[1];
+    return ''; };
+  $('aVideo').addEventListener('input', () => {
+    const v = $('aVideo').value.trim(), a = tour.arrets[arretCourant];
+    if (v && !lienVideo(v)) { $('vidMsg').textContent = 'Lien non reconnu : collez un lien YouTube ou Vimeo.'; return; }
+    $('vidMsg').textContent = ''; a.video = lienVideo(v); sauver();
+  });
+
   $('bEcouter').onclick = () => {
     const s = window.speechSynthesis; if (!s) return;
     if (s.speaking) { s.cancel(); $('bEcouter').textContent = 'Écouter'; return; }

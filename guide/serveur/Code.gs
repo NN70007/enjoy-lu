@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.2';
+var VERSION = '2026-12-27.3';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -8,6 +8,7 @@ var CONFIG = {
   DUREES_HEURES: [24, 72, 168], ESSAIS_OUVERTURE_HEURE: 30,
   ADMINS_INITIAUX: ['jb@niedercorn.com'],   /* remplacé par la propriété du script ADMINS (adresses séparées par des virgules) */
   MAX_LANGUES: 8, MORCEAUX: 8,
+  PHOTO_MAX_OCTETS: 600000, PHOTOS_PAR_ARRET: 5, PHOTOS_PAR_TOUR: 100,
   ESSAI_VOIX_MAX: 300, ESSAIS_VOIX_HEURE: 20, VOIX_MORCEAU: 1800
 };
 var FEUILLES = {
@@ -17,7 +18,8 @@ var FEUILLES = {
   Tours: ['id', 'email', 'titre', 'publie', 'maj', 'j1', 'j2', 'j3', 'j4', 'j5', 'j6', 'j7', 'j8'],
   Codes: ['code', 'tour', 'email', 'type', 'places', 'heures', 'cree', 'premier', 'annule'],
   Acces: ['code', 'appareil', 'date'],
-  Reglages: ['cle', 'valeur', 'maj', 'par']
+  Reglages: ['cle', 'valeur', 'maj', 'par'],
+  Medias: ['id', 'tour', 'email', 'taille', 'cree', 'fichier']
 };
 var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -181,6 +183,19 @@ function languesPretes_(c) {
     return arrets.every(function (a) { return !a.texte || !!((a.t || {})[code] || {}).texte; });
   });
 }
+/* Photos : la liste d'un arrêt ne contient que des identifiants ; les images sont dans un dossier Drive privé. */
+function idsPhotos_(v) {
+  var out = [];
+  (Array.isArray(v) ? v : []).forEach(function (x) { x = String(x); if (/^[a-z0-9]{12}$/.test(x) && out.indexOf(x) < 0 && out.length < CONFIG.PHOTOS_PAR_ARRET) out.push(x); });
+  return out;
+}
+/* Vidéo : seulement un lien YouTube ou Vimeo, réécrit sous une forme sûre */
+function video_(v) {
+  var s = String(v || '').trim(), m;
+  if ((m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#\/].*)?$/.exec(s))) return 'https://youtu.be/' + m[1];
+  if ((m = /^https?:\/\/(?:www\.|player\.)?vimeo\.com\/(?:video\/)?(\d{6,12})(?:[?#\/].*)?$/.exec(s))) return 'https://vimeo.com/' + m[1];
+  return '';
+}
 function nettoyerTour_(src) {
   src = src || {};
   var langue = /^[a-z]{2}$/.test(String(src.langue || '')) ? String(src.langue) : 'fr', langues = [];
@@ -196,7 +211,7 @@ function nettoyerTour_(src) {
     var lat = Number(a.lat), lon = Number(a.lon);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw err_('arret', 'Position d\'un arrêt non valide.');
     return { id: 'a' + (i + 1), nom: texte_(a.nom, 120) || ('Arrêt ' + (i + 1)), lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5,
-      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues) };
+      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), video: video_(a.video) };
   });
   var trace = (Array.isArray(src.trace) ? src.trace : []).slice(0, CONFIG.MAX_TRACE).map(function (p) {
     return [Math.round(Number(p[0]) * 1e5) / 1e5, Math.round(Number(p[1]) * 1e5) / 1e5];
@@ -224,7 +239,7 @@ function toursLister_(req) {
   tours.sort(function (a, b) { return b.maj - a.maj; });
   return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun' } };
 }
-function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c }; }
+function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c, photos: comptePhotos_(t.id) }; }
 function tourEnregistrer_(req) {
   var g = session_(req), src = req.tour || {}, c = nettoyerTour_(src), t = maintenant_(), publie = !!src.publie, ligne;
   var tous = lire_('Tours');
@@ -235,6 +250,9 @@ function tourEnregistrer_(req) {
     var autres = tous.filter(function (x) { return String(x.email) === String(g.email) && x.publie && (!ligne || String(x.id) !== String(ligne.id)); }).length;
     if (String(g.offre) !== 'abonne' && autres >= CONFIG.TOURS_PUBLIES_GRATUIT) throw err_('limite_tours', 'L\'offre gratuite permet un seul tour publié.');
   }
+  var miennes = {};   /* un arrêt ne peut montrer que des photos déposées pour ce tour */
+  if (ligne) lire_('Medias').forEach(function (m) { if (String(m.tour) === String(ligne.id)) miennes[String(m.id)] = 1; });
+  c.arrets.forEach(function (a) { a.photos = a.photos.filter(function (x) { return miennes[x]; }); });
   var champs = decouper_(JSON.stringify(c));
   if (!ligne) {
     var id; do { id = hasard_(8, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (x) { return String(x.id) === id; }));
@@ -252,6 +270,9 @@ function tourEnregistrer_(req) {
 function tourSupprimer_(req) {
   var g = session_(req), t = monTour_(g, req.id);
   lire_('Codes').filter(function (c) { return String(c.tour) === String(t.id) && !c.annule; }).forEach(function (c) { c.annule = 1; ecrire_('Codes', c); });
+  var medias = lire_('Medias').filter(function (m) { return String(m.tour) === String(t.id); });
+  medias.forEach(function (m) { try { DriveApp.getFileById(String(m.fichier)).setTrashed(true); } catch (e) {} });
+  supprimer_('Medias', medias);
   supprimer_('Tours', [monTour_(g, req.id)]);
   return {};
 }
@@ -340,6 +361,54 @@ function tourOuvrir_(req) {
 function tourApercu_(req) {
   var g = session_(req), tr = monTour_(g, req.id), contenu = contenu_(tr); contenu.id = String(tr.id);
   return { tour: contenu, guide: String(g.nom || ''), fin: 0, apercu: true };
+}
+
+/* ---------- photos ---------- */
+function dossierMedias_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('DOSSIER_MEDIAS');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  var d = DriveApp.createFolder('Audioguides – photos des guides (privé)');
+  p.setProperty('DOSSIER_MEDIAS', d.getId());
+  return d;
+}
+function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour); }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
+function photoAjouter_(req) {
+  var g = session_(req), tr = monTour_(g, req.tour), octets;
+  try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
+  if (octets.length < 100 || octets[0] !== -1 || octets[1] !== -40 || octets[2] !== -1) throw err_('photo', 'Cette image n\'est pas une photo JPEG valide.');
+  if (octets.length > CONFIG.PHOTO_MAX_OCTETS) throw err_('photo', 'Cette photo est trop lourde.');
+  var c = comptePhotos_(tr.id);
+  if (c.prises >= c.limite) throw err_('limite_photos', 'Ce tour a atteint ses ' + c.limite + ' photos.');
+  var tous = lire_('Medias'), id;
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(octets, 'image/jpeg', tr.id + '-' + id + '.jpg'));
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId() });
+  return { id: id, photos: comptePhotos_(tr.id) };
+}
+function photoSupprimer_(req) {
+  var g = session_(req);
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(req.id) && String(x.email) === String(g.email); })[0];
+  if (!m) throw err_('introuvable', 'Photo introuvable.');
+  try { DriveApp.getFileById(String(m.fichier)).setTrashed(true); } catch (e) {}
+  supprimer_('Medias', [m]);
+  return { photos: comptePhotos_(m.tour) };
+}
+/* Une photo n'est remise qu'au guide du tour, ou à un téléphone déjà entré avec un code encore valable */
+function photoLire_(req) {
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(req.id); })[0], t = maintenant_();
+  if (req.jeton) {
+    var g = session_(req);
+    if (!m || String(m.email) !== String(g.email)) throw err_('introuvable', 'Photo introuvable.');
+  } else {
+    var tr = tourPublie_(req.tour), code = normaliserCode_(req.code), appareil = texte_(req.appareil, 64);
+    var c = lire_('Codes').filter(function (x) { return String(x.code) === code && String(x.tour) === String(tr.id); })[0];
+    if (!code || !c || c.annule) throw err_('code', 'Code incorrect.');
+    var premier = Number(c.premier) || 0;
+    if (!premier || t > premier + Number(c.heures) * 3600000) throw err_('expire', 'Ce code a expiré.');
+    if (!lire_('Acces').some(function (a) { return String(a.code) === code && String(a.appareil) === appareil; })) throw err_('code', 'Code incorrect.');
+    if (!m || String(m.tour) !== String(tr.id)) throw err_('introuvable', 'Photo introuvable.');
+  }
+  return { mime: 'image/jpeg', image: Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes()) };
 }
 
 /* ---------- administration : réglages ---------- */
@@ -461,12 +530,13 @@ function adminVoixTester_(req) {
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
 }
 
-var SANS_VERROU = { admin_voix_tester: true };
+var SANS_VERROU = { admin_voix_tester: true, photo_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
   tours_lister: toursLister_, tour_lire: tourLire_, tour_enregistrer: tourEnregistrer_, tour_supprimer: tourSupprimer_,
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
   tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
+  photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
   admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_
 };
