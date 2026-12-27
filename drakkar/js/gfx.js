@@ -9,7 +9,38 @@ export const GRAD = (() => {
 // Rendu "physique" : matières mates pour la peau, le tissu et le bois ; matières métalliques qui reflètent le ciel.
 export const toon = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, ...o });
 export const VCOL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 });
+export const TIME = { value: 0 }; // horloge partagée par les matériaux animés (voile, sapins)
+export const FXU = { ao: { value: 1 }, sss: { value: 1 } }; // interrupteurs : occlusion ambiante, lumière sous la peau
+const rim = (m) => { m.onBeforeCompile = (sh) => { sh.uniforms.uAO = FXU.ao; sh.uniforms.uSSS = FXU.sss; sh.fragmentShader = 'uniform float uAO, uSSS;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 nn = normalize(normal); float ndv = clamp(dot(nn, normalize(vViewPosition)), 0.0, 1.0); vec3 wn = inverseTransformDirection(nn, viewMatrix);
+  outgoingLight *= mix(1.0, 0.6 + 0.4 * smoothstep(-0.9, 0.5, wn.y), uAO);
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 0.5, 0.38) * pow(1.0 - ndv, 2.5) * 0.32 * uSSS; }
+#include <opaque_fragment>`); }; };
+// étalonnage des couleurs façon cinéma : contraste, ombres froides, hautes lumières chaudes
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) { vec3 c = ACESFilmicToneMapping( color ); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, 1.14); c = mix(c, c * c * (3.0 - 2.0 * c), 0.35); c += vec3(-0.012, 0.004, 0.022) * (1.0 - l) + vec3(0.022, 0.008, -0.02) * l; return clamp(c, 0.0, 1.0); }`);
+export const EYEMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, envMapIntensity: 1.6 });
 export const VCOL2 = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0, side: THREE.DoubleSide });
+// Texture de matière (tissage, grain, petites taches) posée sur tout ce qui est peint par sommets : vikings, drakkars, décor.
+export const detailTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i += 4) { x.fillStyle = 'rgba(0,0,0,' + (0.015 + Math.random() * 0.02) + ')'; x.fillRect(i, 0, 1.5, 256); x.fillStyle = 'rgba(0,0,0,' + (0.012 + Math.random() * 0.02) + ')'; x.fillRect(0, i + 2, 256, 1.5); } // tissage
+  for (let i = 0; i < 2600; i++) { const v = Math.random(); x.fillStyle = v < 0.5 ? 'rgba(0,0,0,' + (0.03 + Math.random() * 0.09) + ')' : 'rgba(255,255,255,' + (0.05 + Math.random() * 0.12) + ')'; const s = 1 + Math.random() * 3; x.fillRect(Math.random() * 256, Math.random() * 256, s, s * (0.5 + Math.random())); } // grain
+  for (let i = 0; i < 26; i++) { x.fillStyle = 'rgba(60,30,10,' + (0.03 + Math.random() * 0.05) + ')'; x.beginPath(); x.ellipse(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 16, 4 + Math.random() * 10, Math.random() * 3, 0, 6.3); x.fill(); } // usure
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+export const detailNormal = (() => { // vraie carte de normales calculée à partir du relief de la texture de détail
+  const src = detailTex.image, N = 256, d = src.getContext('2d').getImageData(0, 0, N, N).data, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), o = x.createImageData(N, N);
+  const h = (i, j) => d[(((j + N) % N) * N + ((i + N) % N)) * 4] / 255;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const dx = (h(i + 1, j) - h(i - 1, j)) * 2.2, dy = (h(i, j + 1) - h(i, j - 1)) * 2.2, l = Math.hypot(dx, dy, 1), k = (j * N + i) * 4; o.data[k] = (-dx / l * 0.5 + 0.5) * 255; o.data[k + 1] = (dy / l * 0.5 + 0.5) * 255; o.data[k + 2] = (1 / l * 0.5 + 0.5) * 255; o.data[k + 3] = 255; }
+  x.putImageData(o, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); return t;
+})();
+export const roughTex = (() => { // rugosité variable : zones plus mates, zones un peu plus lisses
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = 'rgb(0,225,0)'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 90; i++) { const v = 150 + Math.random() * 105 | 0; x.fillStyle = 'rgba(0,' + v + ',0,0.35)'; x.beginPath(); x.ellipse(Math.random() * 128, Math.random() * 128, 5 + Math.random() * 20, 4 + Math.random() * 14, Math.random() * 3, 0, 6.3); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
+})();
+for (const mt of [VCOL, VCOL2]) { mt.map = detailTex; mt.normalMap = detailNormal; mt.normalScale = new THREE.Vector2(0.45, 0.45); mt.roughnessMap = roughTex; mt.roughness = 0.8; rim(mt); }
 export const VMETAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.92, side: THREE.DoubleSide });
 
 const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -22,8 +53,9 @@ export function bake(parts) {
   for (const [g, c, m] of parts) {
     const q = g.index ? g.toNonIndexed() : g.clone();
     if (m) q.applyMatrix4(m);
-    const n = q.attributes.position.count, col = new Float32Array(n * 3), cc = new THREE.Color(c);
-    for (let i = 0; i < n; i++) { col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b; }
+    // la couleur peut être une fonction (x, y, z) -> Color : nuances de peau, mèches de cheveux, plis du tissu
+    const n = q.attributes.position.count, col = new Float32Array(n * 3), fnc = typeof c === 'function', cc = fnc ? null : new THREE.Color(c), P = q.attributes.position;
+    for (let i = 0; i < n; i++) { const k = fnc ? c(P.getX(i), P.getY(i), P.getZ(i)) : cc; col[i * 3] = k.r; col[i * 3 + 1] = k.g; col[i * 3 + 2] = k.b; }
     q.setAttribute('color', new THREE.BufferAttribute(col, 3));
     if (!q.attributes.uv) q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     if (!q.attributes.normal) q.computeVertexNormals();

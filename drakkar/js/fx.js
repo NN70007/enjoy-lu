@@ -52,6 +52,7 @@ export class FX {
   }
 
   burst(pos, n, colors, speed, size, life, stain, dir) {
+    if (this.off) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, r = Math.sqrt(1 - u * u);
       const sp = speed * (0.35 + Math.random() * 0.9);

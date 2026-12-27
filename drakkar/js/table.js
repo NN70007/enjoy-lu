@@ -1,5 +1,6 @@
-// LA TABLE AUX BOUTONS ROUGES — jeu de chance : chacun sur sa chaise au-dessus de l'eau, trois boutons devant soi.
-// Rien, bouclier, foudre sur un autre… ou la trappe et les requins. Le dernier assis gagne.
+// LA TABLE AUX BOUTONS ROUGES — jeu de chance au tour par tour : chacun sur sa chaise au-dessus de l'eau.
+// À son tour, on appuie sur UN bouton, n'importe où sur la table. La plupart ne font rien ; certains donnent un bouclier,
+// lancent la foudre sur un autre… ou ouvrent la trappe. Le dernier assis gagne.
 import * as THREE from 'three';
 import { Viking, quatFromDir } from './viking.js';
 import { Board } from './world.js';
@@ -7,32 +8,36 @@ import { toon, VCOL, VMETAL, bake, M4, woodTex } from './gfx.js';
 import { sfx } from './audio.js';
 
 const PY = 2.4;                       // hauteur du plancher au-dessus de l'eau
-const BX = [-0.24, 0, 0.24], BY = 0.955, BZ = -0.52;   // les trois boutons, dans le repère de la chaise
+const BX = [-0.36, -0.12, 0.12, 0.36], BY = 0.955, BZ = -0.52;   // quatre boutons devant chaque chaise, plus deux vers le centre : six par joueur
 const V3 = THREE.Vector3;
-const LABEL = { none: ['RIEN', '#d8c8a8'], shield: ['BOUCLIER !', '#7fd0ff'], zap: ['FOUDRE !', '#ffe14a'], fall: ['TRAPPE !', '#ff6a5a'] };
+const LABEL = { gone: ['PARTI', '#d8c8a8'], none: ['RIEN', '#d8c8a8'], shield: ['BOUCLIER !', '#7fd0ff'], zap: ['FOUDRE !', '#ffe14a'], fall: ['TRAPPE !', '#ff6a5a'] };
 
 export function createTable(ctx) {
   const { S, rig, camera, hands, fx, seaG } = ctx;
-  const T = { group: null, seats: [], N: 0, R: 1.7, vik: new Map(), my: -1, out: false, events: [], time: 0, deadline: 0, round: 0, pressed: false, lastTick: -1, shark: null, active: false };
+  const T = { group: null, seats: [], N: 0, R: 1.7, vik: new Map(), my: -1, out: false, events: [], time: 0, deadline: 0, round: 0, sent: false, lastTick: -1, shark: null, active: false, btn: [], deal: 0, turn: null };
   const mats = {};
   const wood = () => mats.w || (mats.w = new THREE.MeshStandardMaterial({ map: woodTex(0x8a5c30, 0x3a2010, [5, 5]), roughness: 0.85 }));
   const red = () => mats.r || (mats.r = new THREE.MeshStandardMaterial({ color: 0xe01818, roughness: 0.3, emissive: 0x500000 }));
+  const usedM = () => mats.u || (mats.u = new THREE.MeshStandardMaterial({ color: 0x3a1010, roughness: 0.8 }));
+  // position d'un bouton dans le repère de sa chaise
+  function btnLocal(id, out) { const k = id % 6; if (k < 4) return out.set(BX[k], BY, BZ); return out.set(k === 4 ? -0.15 : 0.15, BY, -(T.R - (T.R - 0.42) * 0.5)); }
+  function btnWorld(id, out) { btnLocal(id, out); return toWorld(Math.floor(id / 6), out.x, out.y, out.z, out); }
   const fists = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), toon(0xf2b98f)); m.visible = false; return m; });
   hands[0].add(fists[0]); hands[1].add(fists[1]);
-  const _a = new V3(), _b = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+  const _a = new V3(), _b = new V3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'); const _c = new V3();
 
   function seatXf(i) { const a = i / T.N * Math.PI * 2; return { x: Math.sin(a) * T.R, z: Math.cos(a) * T.R, a }; }
   function toWorld(i, lx, ly, lz, out) { const s = seatXf(i), c = Math.cos(s.a), sn = Math.sin(s.a); return out.set(s.x + lx * c + lz * sn, PY + ly, s.z - lx * sn + lz * c); }
   function yawQ(i, out) { _e.set(0, seatXf(i).a, 0); return out.setFromEuler(_e); }
   function at(delay, fn) { T.events.push({ t: T.time + delay, fn }); }
 
-  function seatedPose(i, pressB, k) { // pose d'un viking assis (k : 0..1 avancée de la main vers le bouton)
+  function seatedPose(i, target, k) { // pose d'un viking assis (k : 0..1 avancée de la main droite vers le bouton visé)
     const q = yawQ(i, _q), a = [];
-    toWorld(i, 0, 1.24 + Math.sin(T.time * 1.6 + i) * 0.008, 0.02, _a); a.push(_a.x, _a.y, _a.z, q.x, q.y, q.z, q.w);
+    toWorld(i, 0, 1.24 + Math.sin(T.time * 1.6 + i) * 0.008, 0.02 - (target ? k * 0.18 : 0), _a); a.push(_a.x, _a.y, _a.z, q.x, q.y, q.z, q.w);
     for (const sg of [-1, 1]) {
-      let lx = sg * 0.22, ly = 0.99, lz = -0.38;
-      if (sg === 1 && pressB >= 0) { lx += (BX[pressB] - lx) * k; ly += (BY + 0.07 - ly) * k + Math.sin(k * Math.PI) * 0.12; lz += (BZ - lz) * k; }
-      toWorld(i, lx, ly, lz, _a); a.push(_a.x, _a.y, _a.z, q.x, q.y, q.z, q.w);
+      toWorld(i, sg * 0.22, 0.99, -0.38, _a);
+      if (sg === 1 && target) { _a.lerp(target, k); _a.y += Math.sin(k * Math.PI) * 0.12 + 0.06 * k; }
+      a.push(_a.x, _a.y, _a.z, q.x, q.y, q.z, q.w);
     }
     return a;
   }
@@ -43,7 +48,9 @@ export function createTable(ctx) {
     const g = T.group = new THREE.Group(); seaG.add(g);
     const R = T.R, Rt = R - 0.42, Rd = R + 1.05;
     // plateforme sur pilotis + table
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(Rd, Rd, 0.24, 28), wood()); deck.position.y = PY - 0.12; deck.receiveShadow = true; g.add(deck);
+    // pas de plancher : juste une poutre en anneau sous les chaises et quelques traverses, pour voir l'eau et les requins sous ses pieds
+    const deck = new THREE.Mesh(new THREE.TorusGeometry(R, 0.07, 6, 28), wood()); deck.rotation.x = Math.PI / 2; deck.position.y = PY - 0.1; g.add(deck);
+    for (let k = 0; k < 4; k++) { const bm = new THREE.Mesh(new THREE.BoxGeometry(2 * R, 0.08, 0.1), wood()); bm.position.y = PY - 0.1; bm.rotation.y = k * Math.PI / 4; g.add(bm); }
     const parts = [
       [new THREE.CylinderGeometry(Rt, Rt, 0.09, 28), 0x9a6a3a, M4(0, PY + 0.9, 0)],
       [new THREE.TorusGeometry(Rt, 0.045, 6, 28), 0x4e2e14, M4(0, PY + 0.9, 0, Math.PI / 2)],
@@ -56,30 +63,34 @@ export function createTable(ctx) {
       const s = seatXf(i);
       const chair = [[new THREE.BoxGeometry(0.5, 0.06, 0.46), 0x7a4a22, M4(0, 0.46, 0.05)], [new THREE.BoxGeometry(0.5, 0.75, 0.06), 0x7a4a22, M4(0, 0.82, 0.3)], [new THREE.BoxGeometry(0.56, 0.08, 0.08), 0x4e2e14, M4(0, 1.22, 0.3)]];
       for (const sx of [-0.21, 0.21]) for (const sz of [-0.14, 0.26]) chair.push([new THREE.CylinderGeometry(0.03, 0.03, 0.46, 5), 0x4e2e14, M4(sx, 0.23, sz)]);
-      for (const b of BX) chair.push([new THREE.CylinderGeometry(0.085, 0.095, 0.035, 14), 0x2a2a2e, M4(b, BY - 0.04, BZ)]);
       const m = M4(s.x, PY, s.z, 0, s.a, 0);
       for (const c of chair) parts.push([c[0], c[1], m.clone().multiply(c[2])]);
     }
     const st2 = new THREE.Mesh(bake(parts), VCOL); st2.castShadow = true; g.add(st2);
     T.seats = seats.map((s, i) => {
       const x = seatXf(i), sg = new THREE.Group(); sg.position.set(x.x, PY, x.z); sg.rotation.y = x.a; g.add(sg);
-      const btn = BX.map((bx) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), red()); m.position.set(bx, BY - 0.025, BZ); sg.add(m); return m; });
       const trap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.03, 0.8), new THREE.MeshStandardMaterial({ color: 0x2a180a, roughness: 0.9 })); trap.geometry.translate(0, 0, -0.4); trap.position.set(0, 0.012, 0.52); sg.add(trap);
       const label = new Board(1.0, 0.3, 512, 154); label.mesh.position.set(0, 2.2, 0.1); label.mesh.rotation.y = Math.PI; label.mesh.visible = false; sg.add(label.mesh);
       const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16), VMETAL); shield.geometry = bake([[new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16), 0x7fd0ff, M4(0, 0, 0, Math.PI / 2)], [new THREE.SphereGeometry(0.05, 8, 6), 0xe0b030, M4(0, 0, -0.02)]]); shield.position.set(0, 1.95, 0); shield.visible = false; sg.add(shield);
-      return { id: s.id, name: s.name, human: s.human, pid: s.pid, alive: true, sg, btn, trap, label, shield, press: -1, pk: 0, trapK: 0, trapOpen: false, labelUntil: 0 };
+      return { id: s.id, name: s.name, human: s.human, pid: s.pid, alive: true, sg, trap, label, shield, target: null, pk: 0, trapK: 0, trapOpen: false, labelUntil: 0 };
     });
+    // les boutons : six par joueur, tout autour de la table
+    const nb = st.tbl.nb, bg = new THREE.SphereGeometry(0.07, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), bases = [];
+    T.btn = [];
+    for (let id = 0; id < nb; id++) { const m = new THREE.Mesh(bg, red()); btnWorld(id, m.position); m.position.y -= 0.025; m.userData.y = m.position.y; g.add(m); T.btn.push(m); bases.push([new THREE.CylinderGeometry(0.08, 0.09, 0.035, 12), 0x2a2a2e, M4(m.position.x, m.position.y - 0.015, m.position.z)]); }
+    g.add(new THREE.Mesh(bake(bases), VCOL));
+    T.laser = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 1), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.7 })); T.laser.visible = false; g.add(T.laser); T.aim = -1; T.trigPrev = [false, false];
     T.vik.clear(); T.my = -1;
     T.seats.forEach((s, i) => {
       if (s.id === 'p' + S.id) { T.my = i; return; }
-      const vk = new Viking({ team: i % 2, name: s.name, seed: s.human ? s.pid : i * 5 + 2 });
-      vk.setTools(false); vk.setPose(seatedPose(i, -1, 0), true); g.add(vk.root); T.vik.set(s.id, vk);
+      const vk = new Viking({ team: i % 2, name: s.name, seed: s.human ? s.pid : i * 5 + 2, look: s.look });
+      vk.floorY = PY; vk.legs.visible = false; vk.seated = true; vk.setTools(false); vk.setPose(seatedPose(i, null, 0), true); g.add(vk.root); T.vik.set(s.id, vk);
     });
     // panneau central (tourne vers le joueur)
     T.center = new Board(1.5, 0.75, 768, 384); T.center.mesh.position.set(0, PY + 2.3, 0); g.add(T.center.mesh);
     // éclair
     T.bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 1, 5), new THREE.MeshBasicMaterial({ color: 0xfff6a0, fog: false, toneMapped: false })); T.bolt.visible = false; g.add(T.bolt);
-    T.out = false; T.events.length = 0; T.pressed = false; T.round = 0; T.active = true;
+    T.out = false; T.events.length = 0; T.sent = false; T.round = 0; T.turn = null; T.deal = st.tbl.deal; T.active = true;
     seaG.userData.sharks.forEach((sh, i) => { sh.cx = 0; sh.cz = 0; sh.r = T.R * 0.5 + 0.8 + i * 0.9; sh.t = 99999; sh.f.visible = true; });
   }
   function dispose() {
@@ -101,7 +112,7 @@ export function createTable(ctx) {
       if (S.spec || T.my < 0) { ctx.scene.add(rig); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); }
       else { sitMe(); fists.forEach(f => { f.visible = true; }); }
       sfx.horn(); onState(st);
-      ctx.setHud([{ t: 'LA TABLE AUX BOUTONS ROUGES', size: 76, color: '#ffd76a' }, { t: 'Appuie sur un de tes trois boutons. Le dernier assis gagne !', size: 44 }], 4.5);
+      ctx.setHud([{ t: 'LA TABLE AUX BOUTONS ROUGES', size: 76, color: '#ffd76a' }, { t: 'Chacun son tour : appuie sur un bouton, n\'importe où sur la table.', size: 42 }, { t: 'Le dernier assis gagne !', size: 42 }], 5);
     });
   }
   function leave() { ctx.fadeThen(() => { dispose(); ctx.returnToHall(); }); }
@@ -109,25 +120,21 @@ export function createTable(ctx) {
   function onState(st) {
     if (!T.active || !st.tbl) return;
     const tb = st.tbl;
-    if (tb.round !== T.round && tb.stage === 'pick') {
-      T.round = tb.round; T.pressed = false; T.lastTick = -1;
-      for (const s of T.seats) { s.press = -1; s.pk = 0; for (const b of s.btn) b.position.y = BY - 0.025; }
-      if (T.my >= 0 && !T.out && T.round > 1) ctx.setHud([{ t: 'Manche ' + T.round, size: 90, color: '#ffd76a' }, { t: 'Choisis un bouton !', size: 50 }], 2);
+    if (tb.deal !== T.deal) { T.deal = tb.deal; sfx.pop(); ctx.setHud([{ t: 'Nouveaux boutons !', size: 70, color: '#ffd76a' }], 1.6); }
+    tb.used.forEach((u, id) => { const m = T.btn[id]; if (!m) return; m.material = u ? usedM() : red(); m.position.y = m.userData.y - (u ? 0.04 : 0); });
+    if (tb.stage === 'turn' && (tb.turn !== T.turn || tb.round !== T.round)) {
+      T.turn = tb.turn; T.round = tb.round; T.sent = false; T.lastTick = -1; T.deadline = T.time + tb.ms / 1000;
+      if (T.my >= 0 && !T.out && T.seats[T.my].id === tb.turn) { ctx.setHud([{ t: 'À TOI !', size: 120, color: '#ffd76a' }, { t: 'Vise un bouton et appuie sur la gâchette (ou touche-le)', size: 44 }], 2.5); ctx.pulse(undefined, 0.8, 150); sfx.tick(); }
     }
-    if (tb.stage === 'pick') T.deadline = T.time + tb.ms / 1000;
     tb.seats.forEach((s, i) => { const l = T.seats[i]; if (l) { l.shield.visible = s.shield && s.alive; l.aliveSrv = s.alive; } });
   }
-
-  function pressLocal(b) {
-    if (!T.active || T.my < 0 || T.out || T.pressed || !S.st || !S.st.tbl || S.st.tbl.stage !== 'pick') return;
-    T.pressed = true; ctx.send({ t: 'press', b }); sfx.click(); ctx.pulse(undefined, 0.8, 60);
-    const s = T.seats[T.my]; s.press = b; s.btn[b].position.y = BY - 0.06;
+  function myTurn() { const tb = S.st && S.st.tbl; return !!(T.active && tb && tb.stage === 'turn' && T.my >= 0 && !T.out && T.seats[T.my].id === tb.turn && !T.sent); }
+  function pressLocal(id) {
+    if (!myTurn() || !T.btn[id] || S.st.tbl.used[id]) return;
+    T.sent = true; ctx.send({ t: 'press', b: id }); sfx.lever(); ctx.pulse(undefined, 0.9, 70);
+    T.btn[id].position.y = T.btn[id].userData.y - 0.04;
   }
-  function onPress(m) {
-    const i = T.seats.findIndex(s => s.id === m.id); if (i < 0) return;
-    const s = T.seats[i]; s.press = m.b; s.pk = 0; s.btn[m.b].position.y = BY - 0.06;
-    if (i !== T.my) sfx.click();
-  }
+  function onPress() {}
 
   function fall(i) {
     const s = T.seats[i]; if (!s) return;
@@ -156,29 +163,18 @@ export function createTable(ctx) {
   function onRes(m) {
     if (!T.active) return;
     const name = (id) => { const s = T.seats.find(x => x.id === id); return s ? s.name : '?'; };
-    for (const r of m.res) {
-      const i = T.seats.findIndex(s => s.id === r.id); if (i < 0) continue;
-      const s = T.seats[i], lb = LABEL[r.out];
-      s.label.set([{ t: r.out === 'zap' && r.target ? 'FOUDRE → ' + name(r.target) : lb[0], size: 70, color: lb[1] }]); s.label.mesh.visible = true; s.labelUntil = T.time + 5;
-      if (r.out === 'shield') s.shield.visible = true;
-      if (i === T.my) {
-        const txt = { none: 'Rien… ouf.', shield: 'Un bouclier ! Il te sauvera une fois.', zap: 'La foudre va frapper ' + (r.target ? name(r.target) : 'personne') + ' !', fall: 'LA TRAPPE !' }[r.out];
-        ctx.setHud([{ t: txt, size: 64, color: lb[1] }], 3);
-        if (r.out === 'shield') sfx.clang(); else if (r.out === 'fall') sfx.buzzer(); else if (r.out === 'none') sfx.tink();
-      }
-      if (r.out === 'zap' && r.target) { const ti = T.seats.findIndex(x => x.id === r.target); at(1.0, () => zap(ti)); }
-    }
-    for (const id of m.saved) { const i = T.seats.findIndex(s => s.id === id); at(1.7, () => { const s = T.seats[i]; if (!s) return; s.shield.visible = false; fx.sparks(s.shield.getWorldPosition(new V3()), 26); sfx.clang(); s.label.set([{ t: 'SAUVÉ PAR LE BOUCLIER', size: 44, color: '#7fd0ff' }]); s.label.mesh.visible = true; s.labelUntil = T.time + 3.5; if (i === T.my) ctx.setHud([{ t: 'Ton bouclier te sauve !', size: 70, color: '#7fd0ff' }], 2.5); }); }
-    for (const id of m.fell) { const i = T.seats.findIndex(s => s.id === id); at(m.res.length ? 1.9 : 0.1, () => fall(i)); }
-    if (m.revived) at(5.6, () => {
-      ctx.setHud([{ t: 'Tous à l\'eau en même temps !', size: 70, color: '#ffd76a' }, { t: 'Les requins vous recrachent : on rejoue.', size: 46 }], 3);
-      for (const id of m.fell) {
-        const i = T.seats.findIndex(s => s.id === id), s = T.seats[i]; if (!s) continue;
-        s.alive = true; s.trapOpen = false;
-        if (i === T.my) ctx.fadeThen(() => { if (T.active) { sitMe(); fists.forEach(f => { f.visible = true; }); } });
-        else { const vk = T.vik.get(id); if (vk) { vk.reset(fx); vk.setTools(false); vk.setPose(seatedPose(i, -1, 0), true); } }
-      }
-    });
+    const i = T.seats.findIndex(s => s.id === m.seat), s = T.seats[i], lb = LABEL[m.out] || LABEL.none;
+    if (m.b >= 0 && T.btn[m.b]) { const bm = T.btn[m.b]; bm.material = usedM(); bm.position.y = bm.userData.y - 0.04; if (s && i !== T.my) { s.target = btnWorld(m.b, new V3()); s.pk = 0; } }
+    if (i !== T.my) sfx.click();
+    if (s && m.out !== 'gone') { s.label.set([{ t: m.out === 'zap' && m.target ? 'FOUDRE → ' + name(m.target) : lb[0], size: 70, color: lb[1] }]); s.label.mesh.visible = true; s.labelUntil = T.time + 3.2; if (m.out === 'shield') s.shield.visible = true; }
+    if (i === T.my) {
+      const txt = { none: 'Rien… ouf.', shield: 'Un bouclier ! Il te sauvera une fois.', zap: 'La foudre va frapper ' + (m.target ? name(m.target) : 'personne') + ' !', fall: 'LA TRAPPE !' }[m.out];
+      if (txt) ctx.setHud([{ t: txt, size: 64, color: lb[1] }], 2.4);
+      if (m.out === 'shield') sfx.magic(); else if (m.out === 'fall') sfx.buzzer(); else if (m.out === 'none') sfx.tink();
+    } else if (m.out === 'fall') sfx.buzzer();
+    if (m.out === 'zap' && m.target) { const ti = T.seats.findIndex(x => x.id === m.target); at(0.7, () => zap(ti)); }
+    for (const id of m.saved) { const k = T.seats.findIndex(x => x.id === id); at(1.3, () => { const x = T.seats[k]; if (!x) return; x.shield.visible = false; fx.sparks(x.shield.getWorldPosition(new V3()), 26); sfx.clang(); x.label.set([{ t: 'SAUVÉ PAR LE BOUCLIER', size: 44, color: '#7fd0ff' }]); x.label.mesh.visible = true; x.labelUntil = T.time + 3; if (k === T.my) ctx.setHud([{ t: 'Ton bouclier te sauve !', size: 70, color: '#7fd0ff' }], 2.5); }); }
+    for (const id of m.fell) { const k = T.seats.findIndex(x => x.id === id); at(m.out === 'gone' ? 0.1 : 1.4, () => fall(k)); }
   }
   function end(st) {
     const w = st.tbl && st.tbl.winner, i = T.seats.findIndex(s => s.id === w);
@@ -195,20 +191,29 @@ export function createTable(ctx) {
     T.time += dt;
     for (let k = T.events.length - 1; k >= 0; k--) if (T.events[k].t <= T.time) { const e = T.events.splice(k, 1)[0]; try { e.fn(); } catch (err) { console.error(err); } }
     const tb = S.st && S.st.tbl;
-    // mes mains et mes boutons
+    // mes mains : à mon tour, toucher un bouton libre l'enfonce
     if (T.my >= 0 && !T.out && !S.spec) {
-      if (!S.xr) { // mode écran : mains posées sur la table
-        camera.position.set(0, 1.28, 0.02);
-        for (let i = 0; i < 2; i++) { const sg = i ? 1 : -1; hands[i].position.set(sg * 0.22, 0.99, -0.38); hands[i].quaternion.identity(); if (i === 1 && T.pressed && T.seats[T.my].press >= 0) hands[i].position.set(BX[T.seats[T.my].press], BY + 0.05, BZ); }
-      } else if (tb && tb.stage === 'pick' && !T.pressed) {
-        for (let i = 0; i < 2 && !T.pressed; i++) { hands[i].getWorldPosition(_a); for (let b = 0; b < 3; b++) { toWorld(T.my, BX[b], BY + 0.02, BZ, _b); if (_a.distanceTo(_b) < 0.115) { pressLocal(b); break; } } }
+      if (!S.xr) { camera.position.set(0, 1.28, 0.02); for (let i = 0; i < 2; i++) { hands[i].position.set((i ? 1 : -1) * 0.22, 0.99, -0.38); hands[i].quaternion.identity(); } }
+      else if (myTurn()) {
+        // viser de loin : un rayon part de chaque main ; le bouton visé s'allume, la gâchette l'enfonce
+        const trig = ctx.triggers(); let aim = -1, aimHand = 0, best = 0.07;
+        for (let i = 0; i < 2; i++) {
+          hands[i].getWorldPosition(_a); _c.set(0, 0, -1).applyQuaternion(hands[i].getWorldQuaternion(_q));
+          for (let id = 0; id < T.btn.length; id++) { if (tb.used[id]) continue; btnWorld(id, _b).sub(_a); const d = _b.length(); if (d < 0.2) continue; const ang = Math.acos(Math.min(1, _b.dot(_c) / d)); if (ang < best) { best = ang; aim = id; aimHand = i; } }
+        }
+        if (aim !== T.aim) { if (T.aim >= 0 && T.btn[T.aim] && !tb.used[T.aim]) T.btn[T.aim].scale.setScalar(1); T.aim = aim; if (aim >= 0) { T.btn[aim].scale.setScalar(1.5); ctx.pulse(aimHand, 0.25, 20); } }
+        T.laser.visible = aim >= 0;
+        if (aim >= 0) { hands[aimHand].getWorldPosition(_a); btnWorld(aim, _b); T.laser.position.copy(_a).lerp(_b, 0.5); T.laser.scale.set(1, 1, _a.distanceTo(_b)); T.laser.lookAt(_b); if (trig[aimHand] && !T.trigPrev[aimHand]) pressLocal(aim); }
+        T.trigPrev = trig;
+        for (let i = 0; i < 2 && !T.sent; i++) { hands[i].getWorldPosition(_a); for (let id = 0; id < T.btn.length; id++) { if (tb.used[id]) continue; btnWorld(id, _b); _b.y += 0.02; if (_a.distanceTo(_b) < 0.115) { pressLocal(id); break; } } }
       }
     }
+    if (!myTurn() && T.laser && T.laser.visible) { T.laser.visible = false; if (T.aim >= 0 && T.btn[T.aim]) T.btn[T.aim].scale.setScalar(1); T.aim = -1; }
     // les autres vikings
     T.seats.forEach((s, i) => {
-      if (s.press >= 0 && s.pk < 1) s.pk = Math.min(1, s.pk + dt * 3.5);
+      if (s.target) { s.pk += dt * 2.6; if (s.pk >= 2) { s.target = null; s.pk = 0; } }
       const vk = T.vik.get(s.id);
-      if (vk) { if (vk.alive && !s.human) vk.setPose(seatedPose(i, s.press, s.pk < 1 ? s.pk : Math.max(0, 1 - (s.pk2 = (s.pk2 || 0) + dt * 2))), true); vk.update(dt); if (s.press < 0) s.pk2 = 0; }
+      if (vk) { if (vk.alive && !s.human) vk.setPose(seatedPose(i, s.target, s.target ? (s.pk < 1 ? s.pk : 2 - s.pk) : 0), true); vk.update(dt); }
       const tk = s.trapOpen ? 1 : 0; s.trapK += (tk - s.trapK) * Math.min(1, dt * 9); s.trap.rotation.x = -s.trapK * 1.45;
       if (s.label.mesh.visible && T.time > s.labelUntil) s.label.mesh.visible = false;
       if (s.shield.visible) s.shield.rotation.y += dt * 2.2;
@@ -217,8 +222,9 @@ export function createTable(ctx) {
     // panneau central
     if (tb) {
       const left = tb.seats.filter(x => x.alive).length, sec = Math.max(0, Math.ceil(T.deadline - T.time));
-      const lines = [{ t: 'MANCHE ' + tb.round, size: 84, color: '#ffd76a' }];
-      if (tb.stage === 'pick') { lines.push({ t: sec + ' s pour appuyer', size: 64, color: sec <= 3 ? '#ff7a5a' : '#f4e6c4' }); if (sec <= 3 && sec !== T.lastTick && sec > 0) { T.lastTick = sec; sfx.tick(); } }
+      const cur = tb.seats.find(x => x.id === tb.turn), mine = T.my >= 0 && cur && T.seats[T.my].id === cur.id;
+      const lines = [{ t: mine ? 'À TOI DE JOUER' : 'Au tour de ' + (cur ? cur.name : '…'), size: 72, color: mine ? '#ffd76a' : '#f4e6c4' }];
+      if (tb.stage === 'turn') { lines.push({ t: sec + ' s', size: 64, color: sec <= 3 ? '#ff7a5a' : '#f4e6c4' }); if (mine && sec <= 3 && sec !== T.lastTick && sec > 0) { T.lastTick = sec; sfx.tick(); } }
       else if (tb.stage === 'reveal') lines.push({ t: 'Verdict…', size: 64 });
       lines.push({ t: left + ' viking' + (left > 1 ? 's' : '') + ' encore assis', size: 50, color: '#bfe3a0' });
       T.center.set(lines);
@@ -228,6 +234,6 @@ export function createTable(ctx) {
     const sh = seaG.userData.sharks, focus = T.shark && T.time < T.shark.until;
     sh.forEach((s, i) => { s.cx = focus ? T.shark.x : 0; s.cz = focus ? T.shark.z : 0; s.r = focus ? 0.7 + i * 0.35 : T.R * 0.5 + 0.8 + i * 0.9; if (focus) s.a += dt * 2.2; });
   }
-  function key(code) { const b = { Digit1: 0, Digit2: 1, Digit3: 2 }[code]; if (b !== undefined) pressLocal(b); }
+  function key(code) { const k = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5 }[code]; if (k === undefined || T.my < 0 || !myTurn()) return; const used = S.st.tbl.used; let id = T.my * 6 + k; if (used[id]) id = used.findIndex(u => !u); if (id >= 0) pressLocal(id); }
   return { T, begin, leave, onState, onPress, onRes, end, step, key, dispose };
 }

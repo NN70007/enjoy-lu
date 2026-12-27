@@ -1,0 +1,3 @@
+Sons : "Oculus Audio Pack 01" par Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licence CC BY 4.0.
+Fichiers renommes ; boucles d'ambiance raccourcies et converties en mono.
+Les autres sons sont fabriques par le code du jeu.
