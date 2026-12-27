@@ -76,3 +76,8 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Application Web déployée (exécutée sous ce compte, accès « tout le monde »), version 2026-12-27.5 ; son adresse est dans `guide/config.js`.
 - Mise à jour du serveur : coller le nouveau `Code.gs` dans l'éditeur, puis Déployer › Gérer les déploiements › crayon › Nouvelle version (l'adresse ne change pas).
 - Pas encore fait : sauvegarde quotidienne de la feuille et du dossier de photos, publication automatique du script depuis GitHub, clés des fournisseurs.
+
+## Fonds de carte (correction du 27/12/2026)
+
+- Les pages ne doivent pas porter `referrer: no-referrer` : OpenStreetMap refuse les fonds de carte demandés sans provenance (image « Access blocked »). La consigne est `strict-origin-when-cross-origin` : seul le nom du site est transmis, jamais l'adresse complète de la page.
+- Les essais automatiques remplacent les fonds de carte par une image vide : ce défaut ne se voit qu'en ligne.
