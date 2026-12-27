@@ -34,10 +34,11 @@ sunL.shadow.mapSize.set(1024, 1024); sunL.shadow.bias = -0.0008; sunL.shadow.nor
 { const c = sunL.shadow.camera; c.left = -8; c.right = 8; c.top = 8; c.bottom = -8; c.near = 5; c.far = 90; c.updateProjectionMatrix(); }
 const gfx = { shadows: true, slow: 0, fps: 72, warned: false };
 // interrupteurs graphiques (menu Y, onglet GRAPHISMES), gardés d'une fois sur l'autre
-const GX_DEF = { noise: true, normal: true, rough: true, ao: true, hdri: true, shadows: true, refl: true, sss: true, parts: true, rays: true, grade: true };
-const GX = (() => { try { return { ...GX_DEF, ...JSON.parse(localStorage.getItem('drakkar-gfx') || '{}') }; } catch (e) { return { ...GX_DEF }; } })();
+// réglages par défaut allégés pour le casque : les effets les plus lourds (reflet sur l'eau, ombres, relief) sont coupés et se rallument dans le menu
+const GX_DEF = { noise: true, normal: false, rough: false, ao: true, hdri: true, shadows: false, refl: false, sss: false, parts: true, rays: true, grade: true };
+const GX = (() => { try { return { ...GX_DEF, ...JSON.parse(localStorage.getItem('drakkar-gfx2') || '{}') }; } catch (e) { return { ...GX_DEF }; } })();
 function gfxApply() {
-  try { localStorage.setItem('drakkar-gfx', JSON.stringify(GX)); } catch (e) {}
+  try { localStorage.setItem('drakkar-gfx2', JSON.stringify(GX)); } catch (e) {}
   for (const mt of [VCOL, VCOL2]) { mt.map = GX.noise ? detailTex : null; mt.normalMap = GX.normal ? detailNormal : null; mt.roughnessMap = GX.rough ? roughTex : null; mt.needsUpdate = true; }
   FXU.ao.value = GX.ao ? 1 : 0; FXU.sss.value = GX.sss ? 1 : 0;
   scene.environment = GX.hdri ? envTex : null;
@@ -168,7 +169,7 @@ function setEnv(mode) {
 const hands = [new THREE.Object3D(), new THREE.Object3D()];
 const paddles = [makePaddle(), makePaddle()];
 hands.forEach((h, i) => { h.add(paddles[i]); rig.add(h); });
-const myH = hands.map((h, i) => { const g = makeHand(i ? 1 : -1); h.add(g); return g; });
+const myH = hands.map((h, i) => { const g = makeHand(i ? 1 : -1); g.visible = false; h.add(g); return g; }); // les mains ne sont plus dessinées
 function fingersStep(dt) {
   for (let i = 0; i < 2; i++) {
     let bits = 7; const gp = S.xr && hc(i).userData.src && hc(i).userData.src.gamepad;
@@ -788,21 +789,9 @@ function isArc() { return S.mode === 'match' && !!(S.st && S.st.arc); }
 function holdStep(dt) {
   const arc = isArc(), fight = S.mode === 'match' && S.alive && !S.gull && !S.spectator, free = S.mode === 'hall' || fight;
   _he.setFromQuaternion(camera.quaternion); const yaw = _he.y;
-  if (!S.xr) { HOLD[0] = HOLD[1] = fight && !arc ? 1 : 0; if (arc && fight) HOLD[0] = 3; }
-  else for (let i = 0; i < 2; i++) {
-    const gp = hc(i).userData.src && hc(i).userData.src.gamepad, grip = !!(gp && gp.buttons[1] && gp.buttons[1].pressed);
-    if (arc) { HOLD[i] = fight && i === 0 ? 3 : 0; HG[i] = grip; continue; }
-    if (!grip || !free || extras.holding(i) || CP.held === i) HOLD[i] = 0;
-    else if (!HG[i]) { // il vient de serrer : derrière l'épaule = le bouclier rangé dans le dos, sinon la pagaie (sur un drakkar)
-      const dx = hands[i].position.x - camera.position.x, dy = hands[i].position.y - camera.position.y, dz = hands[i].position.z - camera.position.z, zb = dx * Math.sin(yaw) + dz * Math.cos(yaw);
-      if (zb > 0.0 && dy > -0.6 && dy < 0.2 && HOLD[1 - i] !== 2) { HOLD[i] = 2; pulse(i, 0.7, 60); sfx.wood(); extras.note('shield'); }
-      else HOLD[i] = fight ? 1 : 0;
-      if (HOLD[i] === 1) { pulse(i, 0.5, 40); S.skip = Math.max(S.skip, 1); }
-    }
-    HG[i] = grip;
-  }
+  HOLD[0] = HOLD[1] = free ? 1 : 0; // les pagaies sont toujours en main : on ne peut ni les lâcher ni les reprendre
   for (let i = 0; i < 2; i++) paddles[i].visible = HOLD[i] === 1 && !extras.holding(i) && CP.held !== i;
-  const sh = !S.xr ? (fight && !arc ? 0 : -1) : (HOLD[0] === 2 ? 0 : (HOLD[1] === 2 ? 1 : -1));
+  const sh = free ? 0 : -1; // bouclier sanglé à la main gauche
   if (sh >= 0) { if (myShield.parent !== hands[sh]) { hands[sh].add(myShield); myShield.position.set(sh ? 0.09 : -0.09, 0.02, S.xr ? -0.12 : -0.22); myShield.rotation.set(0, 0, 0); } }
   else { if (myShield.parent !== backAnchor) { backAnchor.add(myShield); myShield.position.set(0, 0, 0); myShield.rotation.set(0, Math.PI / 2, 0); } backAnchor.position.set(camera.position.x + Math.sin(yaw) * 0.26, camera.position.y - 0.42, camera.position.z + Math.cos(yaw) * 0.26); backAnchor.rotation.y = yaw; }
   myShield.visible = !arc && free && !S.spec;

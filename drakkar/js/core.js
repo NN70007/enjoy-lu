@@ -60,7 +60,7 @@ export function createGame(io) {
     settings.boats = Math.max(2, Math.min(MAX_BOATS, Math.ceil(hs / settings.crew))); settings.coop = false;
   }
   function vote(id, mode) {
-    mode = mode === 'table' ? 'table' : 'boats';
+    mode = 'boats'; // le tir à l'arc est retiré : il ne reste que les drakkars
     if (phase === 'hall') { phase = 'vote'; votes = {}; countEnd = Date.now() + 20000; clearTimeout(timer); timer = setTimeout(endVote, 20000); }
     if (phase !== 'vote') return;
     votes[id] = mode;

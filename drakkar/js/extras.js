@@ -234,10 +234,9 @@ export function createExtras(ctx) {
   TB.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.44), new THREE.MeshBasicMaterial({ map: TB.tex, transparent: true, toneMapped: false })); TB.mesh.position.set(0, 2.05, -1.55); TB.mesh.rotation.x = 0.12; TB.mesh.visible = false; rig.add(TB.mesh);
   const STEPS = [
     { say: 'Bienvenue, viking ! Pose une main par terre et pousse pour avancer. Ou sers-toi du stick gauche.', ev: 'move', n: 3 },
-    { say: 'Va voir l\'ennemi au milieu de la salle et frappe-le à la tête, avec le poing. Plus tu tapes fort, plus ça fait mal.', ev: 'hit:h', n: 1 },
-    { say: 'Ton bouclier est dans ton dos : passe la main derrière l\'épaule et serre la gâchette latérale.', ev: 'shield', n: 1 },
+    { say: 'Va voir l\'ennemi au milieu de la salle et frappe-le à la tête avec ta pagaie. Plus tu tapes fort, plus ça fait mal.', ev: 'hit:h', n: 1 },
     { say: 'Va au cageot, attrape le poulet avec la gâchette latérale, et lance-le.', ev: 'throw', n: 1 },
-    { say: 'Parfait. Va frapper un gros gong doré pour choisir le jeu : DRAKKARS ou TIR À L\'ARC.', ev: 'vote', n: 1 },
+    { say: 'Parfait. Va frapper le gros gong doré DRAKKARS pour lancer la partie.', ev: 'vote', n: 1 },
   ];
   function speak(t) { try { const sy = window.speechSynthesis; if (!sy) return; sy.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = 1.05; u.pitch = 0.7; sy.speak(u); } catch (e) {} }
   function tutoDraw() {
@@ -280,9 +279,9 @@ export function createExtras(ctx) {
     ['CAMÉRA', 'bouton X : une caméra apparaît. Attrape-la, gâchette pour changer de vue, stick pour zoomer.'],
     ['MOUETTE', 'tombé à l\'eau, tu voles : gâchette pour avancer là où tu pointes.'],
     ['POUVOIRS', 'FOUDRE : les deux mains en l\'air une demi-seconde, puis abats-les. BOULE DE FEU : mains jointes devant la poitrine, puis pousse en avant. GÉANT : croise les bras, puis écarte-les d\'un coup. Un pouvoir toutes les 20 secondes.'],
-    ['VOTE', 'gongs de gauche : le jeu. Gongs de droite : vikings par drakkar et robots. 20 secondes.'],
+    ['VOTE', 'gong doré DRAKKARS pour lancer. Les autres gongs : vikings par drakkar et robots. 20 secondes.'],
     ['MENU', 'bouton Y : personnage, boutique et commandes.'],
-    ['DOIGTS', 'X/Y/A/B plient le pouce, la gâchette l\'index, la gâchette latérale le majeur.'],
+    ['BOUCLIER', 'il est sanglé à ta main gauche : mets-le entre toi et le coup.'],
   ];
   function rr(X, Y, W, H, r, fill, stroke) { x.beginPath(); x.roundRect(X, Y, W, H, r); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = 5; x.stroke(); } }
   function btn(id, X, Y, W, H, label, opt = {}) {
@@ -327,10 +326,10 @@ export function createExtras(ctx) {
       label('Niveau ' + lv + ' — ' + titleOf(lv), 44, 150, 46, '#ffd76a', 'left', true);
       rr(520, 132, 460, 36, 12, '#2a1c0e', '#c9963a'); rr(524, 136, Math.max(8, 452 * (PR.xp - base) / (next - base)), 28, 9, '#e0a82a');
       label(PR.wins + ' victoire' + (PR.wins > 1 ? 's' : '') + ' · ' + PR.games + ' parties · ' + PR.hits + ' coups · ' + PR.chickens + ' lancers réussis', 44, 206, 28, '#d8c8a8');
-      label(PR.coins + ' pièces', 980, 206, 34, '#ffd76a', 'right', true);
+      label('pièces illimitées (essai)', 980, 206, 30, '#ffd76a', 'right', true);
       label('Barbe', 44, 268, 28);
       for (let i = -1; i < HAIRS.length; i++) {
-        const X = 150 + (i + 1) * 84, ok = i < 0 || lv >= HAIR_LV[i], id = 'hair:' + i, hot = M.hover === id;
+        const X = 150 + (i + 1) * 84, ok = true, id = 'hair:' + i, hot = M.hover === id;
         rr(X, 238, 74, 60, 12, i < 0 ? '#4a3620' : '#' + HAIRS[i].toString(16).padStart(6, '0'), PR.hair === i ? '#ffffff' : (hot ? '#ffe27a' : '#c9963a'));
         if (i < 0) label('auto', X + 37, 268, 22, '#fff4d8', 'center');
         if (!ok) { rr(X, 238, 74, 60, 12, 'rgba(10,6,2,0.72)'); label('niv ' + HAIR_LV[i], X + 37, 268, 20, '#ffd76a', 'center', true); } else M.regions.push({ id, X, Y: 238, W: 74, H: 60 });
@@ -338,7 +337,7 @@ export function createExtras(ctx) {
       }
       label('Métal', 44, 344, 28);
       for (let i = 0; i < METALS.length; i++) {
-        const X = 150 + i * 168, ok = lv >= METAL_LV[i], id = 'metal:' + i, hot = M.hover === id, col = new THREE.Color(0xa9b4be).multiply(new THREE.Color(METALS[i]));
+        const X = 150 + i * 168, ok = true, id = 'metal:' + i, hot = M.hover === id, col = new THREE.Color(0xa9b4be).multiply(new THREE.Color(METALS[i]));
         rr(X, 314, 156, 60, 12, '#' + col.getHexString(), PR.metal === i ? '#ffffff' : (hot ? '#ffe27a' : '#c9963a'));
         label(METAL_NAMES[i], X + 78, 344, 26, '#1a1008', 'center', true);
         if (!ok) { rr(X, 314, 156, 60, 12, 'rgba(10,6,2,0.72)'); label('niveau ' + METAL_LV[i], X + 78, 344, 24, '#ffd76a', 'center', true); } else M.regions.push({ id, X, Y: 314, W: 156, H: 60 });
@@ -349,7 +348,7 @@ export function createExtras(ctx) {
         names.forEach((n, i) => { const X = 150 + i * (W + 6), has = own.includes(i), id = key + ':' + i, hot = M.hover === id;
           rr(X, Y, W, 88, 12, cur === i ? '#4a9a58' : (has ? '#4a3620' : '#2a1c0e'), hot ? '#ffffff' : '#c9963a');
           const parts = n.split(' '); label(parts[0], X + W / 2, Y + 24, 20, '#fff4d8', 'center', true); if (parts.length > 1) label(parts.slice(1).join(' '), X + W / 2, Y + 46, 18, '#fff4d8', 'center');
-          label(cur === i ? 'porté' : (has ? 'à toi' : prices[i] + ' p.'), X + W / 2, Y + 70, 20, has ? '#bfe3a0' : (PR.coins >= prices[i] ? '#ffd76a' : '#a08060'), 'center', true);
+          label(cur === i ? 'porté' : (has ? 'à toi' : prices[i] + ' p.'), X + W / 2, Y + 70, 20, has ? '#bfe3a0' : '#ffd76a', 'center', true);
           M.regions.push({ id, X, Y, W, H: 88 }); });
       };
       shop('Tête', HAT_N, HAT_P, PR.ownH, PR.hat | 0, 'hat', 392);
@@ -381,6 +380,7 @@ export function createExtras(ctx) {
     if (id === 'name') { PR.name = NAME_A[Math.floor(Math.random() * NAME_A.length)] + ' ' + NAME_B[Math.floor(Math.random() * NAME_B.length)]; save(); sendLook(); M.key = ''; return draw(); }
     if (id.startsWith('hat:') || id.startsWith('face:')) {
       const hat = id[0] === 'h', i = +id.split(':')[1], own = hat ? PR.ownH : PR.ownF, price = (hat ? HAT_P : FACE_P)[i];
+      PR.coins = 999999; // pièces illimitées pendant la période d'essai
       if (!own.includes(i)) { if (PR.coins < price) { sfx.uiback(); setHud([{ t: 'Il te manque ' + (price - PR.coins) + ' pièces', size: 56, color: '#ff9a5a' }], 1.5); return; } PR.coins -= price; own.push(i); sfx.coin(); sfx.powerup(); }
       if (hat) PR.hat = i; else PR.face = i; save(); sendLook(); ctx.lookChanged(); M.key = ''; return draw();
     }

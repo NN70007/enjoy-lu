@@ -59,7 +59,7 @@ function makeWater() {
         vec2 p=vW.xz; float e=0.3;
         float hx=wave(p+vec2(e,0.),uTime)-wave(p-vec2(e,0.),uTime), hz=wave(p+vec2(0.,e),uTime)-wave(p-vec2(0.,e),uTime);
         vec3 n=normalize(vec3(-hx*2.4,1.0,-hz*2.4));
-        vec2 sl=vec2(0.0); float fq=0.9, am=0.11, an=0.6; for(int i=0;i<6;i++){ vec2 dr=vec2(cos(an),sin(an)); sl+=dr*cos(dot(dr,p)*fq+uTime*sqrt(9.8*fq)*0.45)*am*fq; fq*=1.7; am*=0.62; an+=2.1; } n=normalize(n+vec3(-sl.x,0.0,-sl.y)*0.4);
+        vec2 sl=vec2(0.0); float fq=0.9, am=0.12, an=0.6; for(int i=0;i<3;i++){ vec2 dr=vec2(cos(an),sin(an)); sl+=dr*cos(dot(dr,p)*fq+uTime*sqrt(9.8*fq)*0.45)*am*fq; fq*=1.7; am*=0.62; an+=2.1; } n=normalize(n+vec3(-sl.x,0.0,-sl.y)*0.4);
         float d=length(cameraPosition-vW);
         vec3 v=(cameraPosition-vW)/d;
         n=normalize(mix(n,vec3(0.0,1.0,0.0),smoothstep(12.0,70.0,d)*0.85));   // au loin, on lisse (évite le scintillement)
@@ -93,7 +93,7 @@ export function makeSky() {
     fragmentShader: `uniform vec3 uSunDir,uTop,uMid,uHor,uSun; uniform float uTime,uCloud,uRays; varying vec3 vD;
       float hs(vec2 p){ p=fract(p*vec2(0.1031,0.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
       float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hs(i),hs(i+vec2(1.,0.)),f.x),mix(hs(i+vec2(0.,1.)),hs(i+vec2(1.,1.)),f.x),f.y); }
-      float fb(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*ns(p); p=p*2.03+vec2(17.3,9.1); a*=0.5; } return s; }
+      float fb(vec2 p){ float a=0.5, s=0.0; for(int i=0;i<3;i++){ s+=a*ns(p); p=p*2.03+vec2(17.3,9.1); a*=0.5; } return s; }
       void main(){ vec3 d=normalize(vD); float h=max(d.y,0.0);
         vec3 col=mix(uHor,uMid,smoothstep(0.0,0.22,h)); col=mix(col,uTop,smoothstep(0.18,0.8,h));
         float sd=max(dot(d,uSunDir),0.0);
@@ -101,7 +101,7 @@ export function makeSky() {
         if(d.y>0.01){
           vec2 uv=d.xz/(d.y+0.14)*1.5+vec2(uTime*0.012,uTime*0.005); float f=fb(uv), lo=1.0-uCloud;
           float dn=smoothstep(lo,lo+0.3,f);
-          if(dn>0.0){ float f2=fb(uv+uSunDir.xz*0.22); float li=clamp(0.55+(f-f2)*2.6,0.0,1.0);   // éclairage : plus clair du côté du soleil
+          if(dn>0.0){ float li=clamp(0.35+(f-lo)*1.6,0.0,1.0);   // éclairage : plus clair du côté du soleil
             vec3 cc=mix(uMid*0.5+uTop*0.12,mix(uHor,uHor*0.35+uSun*0.85,0.75),li); cc+=uSun*pow(sd,10.0)*(1.0-dn)*0.8;
             col=mix(col,cc,dn*smoothstep(0.01,0.16,d.y)*0.95); }
           // rayons de soleil qui percent entre les nuages
@@ -149,7 +149,7 @@ function ridged(x, y) { let f = 1, a = 0.5, s = 0, w = 1; for (let i = 0; i < 6;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function landH(x, z) { const r = Math.hypot(x, z); const e = sstep(62, 104, r) * (1 - 0.3 * sstep(150, 195, r)); return e * (ridged(x * 0.017 + 40, z * 0.017 + 40) * 78 + vnoise(x * 0.004, z * 0.004) * 16) - 2.2 + sstep(58, 70, r) * 1.2; }
 function terrainGeo() {
-  const NA = 330, NR = 58, pos = [], col = [], idx = [], c = new THREE.Color();
+  const NA = 200, NR = 36, pos = [], col = [], idx = [], c = new THREE.Color();
   const snow = new THREE.Color(0xf4f7fb), rock = new THREE.Color(0x6a6f77), rock2 = new THREE.Color(0x4f545c), grass = new THREE.Color(0x4f7d3c), grass2 = new THREE.Color(0x36602f), sand = new THREE.Color(0xb9a77c);
   for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) {
     const a = i / NA * Math.PI * 2, r = 58 + Math.pow(j / NR, 1.25) * 140, x = Math.cos(a) * r, z = Math.sin(a) * r, h = landH(x, z);
@@ -177,7 +177,7 @@ export function buildSea() {
   // fjord : relief fractal à crêtes, forêt et village viking semés selon la pente et l'altitude
   const trees = [], rocks = [];
   g.add(new THREE.Mesh(terrainGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 })));
-  for (let i = 0, n = 0; i < 9000 && n < 620; i++) {
+  for (let i = 0, n = 0; i < 9000 && n < 300; i++) {
     const a = rnd() * 6.28, r = 64 + rnd() * 80, x = Math.cos(a) * r, z = Math.sin(a) * r, h = landH(x, z); if (h < 1.2 || h > 21) continue;
     if (Math.hypot(landH(x + 1.5, z) - h, landH(x, z + 1.5) - h) / 1.5 > 0.8 || vnoise(x * 0.05 + 9, z * 0.05) < 0.38) continue;
     const t = pine(2.6 + rnd() * 3.6); t.applyMatrix4(M4(x, h - 0.2, z, 0, rnd() * 6, 0)); trees.push(t); n++;
@@ -410,7 +410,6 @@ export function buildHall() {
 const GONG_DEFS = [
   // d'un côté de la salle : le jeu (vote)
   { key: 'go', label: 'DRAKKARS', a: 150, r: 0.62, gold: true },
-  { key: 'table', label: 'TIR À L\'ARC', a: -150, r: 0.62, gold: true },
   // de l'autre côté : les réglages (vote)
   { key: 'c1', label: '1 PAR CAMP', a: -62, r: 0.36 },
   { key: 'c2', label: '2 PAR CAMP', a: -38, r: 0.36 },
