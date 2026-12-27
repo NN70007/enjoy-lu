@@ -188,6 +188,13 @@
     [/^Selon Wikipédia\. ([\s\S]+)$/, ['According to Wikipedia. $1', 'По данным Википедии. $1']]
   ];
 
+  /* langues supplémentaires (fichier ecrans-langues.js, chargé avant celui-ci) */
+  var PLUS = window.ECRANS_PLUS || {};
+  Object.keys(PLUS).forEach(function (l) {
+    LANGUES.push(l); NOMS[l] = (window.ECRANS_PLUS_NOMS || {})[l] || l;
+    Object.keys(D).forEach(function (k) { D[k].push(PLUS[l].D.hasOwnProperty(k) ? PLUS[l].D[k] : D[k][0]); });
+    P.forEach(function (x) { x[1].push(PLUS[l].P.hasOwnProperty(x[0].source) ? PLUS[l].P[x[0].source] : x[1][0]); });
+  });
   var norm = function (s) { return s.replace(/[\u2019\u2018]/g, '\'').replace(/\u00a0/g, ' '); };
   var Dn = {}; Object.keys(D).forEach(function (k) { Dn[norm(k)] = D[k]; });
   function pluriel(n, formes, langue) {

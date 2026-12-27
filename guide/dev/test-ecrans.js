@@ -3,13 +3,16 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 function charger(langue) {
   const ctx = { window: {}, document: { documentElement: null, addEventListener() {} }, navigator: { language: langue }, localStorage: { getItem: () => null, setItem() {} }, WeakMap, MutationObserver: function () {} };
-  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'ecrans.js'), 'utf8'), ctx);
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'ecrans-langues.js'), 'utf8'), ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'ecrans.js'), 'utf8'), ctx);
   return ctx.window.ECRANS;
 }
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 const fr = charger('fr-FR'), en = charger('en-GB'), ru = charger('ru'), de = charger('de-DE'), lb = charger('lb');
 ok(fr.langue() === 'fr' && fr.tr('Annuler') === 'Annuler', 'français : rien ne change');
-ok(en.langue() === 'en' && de.langue() === 'en' && lb.langue() === 'fr' && ru.langue() === 'ru', 'langue des écrans la plus proche');
+const es = charger('es-ES'), it = charger('it'), nl = charger('nl-NL');
+ok(en.langue() === 'en' && de.langue() === 'de' && es.langue() === 'es' && it.langue() === 'it' && nl.langue() === 'en' && lb.langue() === 'fr' && ru.langue() === 'ru', 'langue des écrans la plus proche');
+ok(de.tr('Annuler') === 'Abbrechen' && es.tr('3 arrêts · à pied') === '3 paradas · a pie' && it.tr('1 arrêt') === '1 tappa' && de.tr('GPS actif · précision 8 m') === 'GPS aktiv · Genauigkeit 8 m', 'allemand, espagnol, italien');
+ok(es.tr('Il vous reste 1 place(s) offerte(s) ce mois-ci.') === 'Le queda 1 plaza gratis este mes.' && es.tr('Il vous reste 3 place(s) offerte(s) ce mois-ci.') === 'Le quedan 3 plazas gratis este mes.', 'accords espagnols');
 ok(en.tr('Annuler') === 'Cancel' && ru.tr('Annuler') === 'Отмена', 'mot simple');
 ok(en.tr('  Annuler\n') === '  Cancel\n', 'espaces gardés');
 ok(en.tr('Vous êtes arrivé. Merci d’avoir suivi cette visite.') === 'Vous êtes arrivé. Merci d’avoir suivi cette visite.', 'texte inconnu laissé tel quel');
@@ -29,5 +32,6 @@ console.log('Écrans : ' + n + ' vérifications réussies.');
 if (process.argv[2]) {
   const vus = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), reste = [];
   vus.forEach((t) => { const s = t.replace(/^@/, ''); if (en.tr(s) === s && /[a-zà-ÿ]{3}/i.test(s)) reste.push(s); });
+  [['de', de], ['es', es], ['it', it], ['ru', ru]].forEach(([n, x]) => { const m = vus.filter((t) => { const s = t.replace(/^@/, ''); return en.tr(s) !== s && x.tr(s) === s; }); console.log(n + ' : ' + m.length + ' texte(s) traduits en anglais mais pas dans cette langue ' + m.slice(0, 5).join(' | ')); });
   console.log('Textes relevés non traduits (' + reste.length + ') :\n' + reste.join('\n'));
 }
