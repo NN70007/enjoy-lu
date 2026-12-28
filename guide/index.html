@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228i"></script>
-<script src="lib/ecrans.js?v=20261228i"></script>
+<script src="lib/ecrans-langues.js?v=20261228j"></script>
+<script src="lib/ecrans.js?v=20261228j"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -66,7 +66,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 <link rel="stylesheet" href="lib/habit.css?v=20261228e">
-<script src="lib/croquis.js?v=20261228i"></script>
+<script src="lib/croquis.js?v=20261228j"></script>
 </head>
 <body>
 
@@ -347,8 +347,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228i"></script>
-<script src="lib/qrcode.js?v=20261228i"></script>
+<script src="config.js?v=20261228j"></script>
+<script src="lib/qrcode.js?v=20261228j"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -785,7 +785,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     const garder = (p) => {
       const ii = p && p.imageinfo && p.imageinfo[0]; if (!ii || vus[p.title] || out.length >= 3) return;
       const m = ii.extmetadata || {}, lic = sansBalises((m.LicenseShortName || {}).value);
-      if (ii.mime !== 'image/jpeg' || !LIBRE.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(ii.thumburl || '') || Number(ii.width) < 800) return;
+      if (ii.mime !== 'image/jpeg' || !LIBRE.test(lic) || !/^https:\/\/[a-z]+\.wikimedia\.org\//.test(ii.thumburl || '') || Number(ii.width) < 800) return;
       vus[p.title] = 1;
       out.push({ url: ii.thumburl, credit: ((sansBalises((m.Artist || {}).value).slice(0, 80) || 'Auteur inconnu') + ' · ' + lic + ' · Wikimedia Commons').slice(0, 200), choisie: !out.length });
     };
