@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261227b"></script>
-<script src="lib/ecrans.js?v=20261227b"></script>
+<script src="lib/ecrans-langues.js?v=20261228a"></script>
+<script src="lib/ecrans.js?v=20261228a"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -65,6 +65,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 [hidden]{display:none!important}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
+<link rel="stylesheet" href="lib/habit.css?v=20261228a">
+<script src="lib/croquis.js?v=20261228a"></script>
 </head>
 <body>
 
@@ -291,8 +293,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261227b"></script>
-<script src="lib/qrcode.js?v=20261227b"></script>
+<script src="config.js?v=20261228a"></script>
+<script src="lib/qrcode.js?v=20261228a"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -361,14 +363,14 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     const l = $('lTours'); l.textContent = '';
     if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
     tours.forEach((t) => {
-      l.appendChild(el('div', { class: 'carte' }, [
-        el('div', { class: 'rang' }, [el('b', { class: 'etire', text: t.titre, style: 'font-size:17px' }), el('span', { class: 'pastille ' + (t.publie ? 'ok' : 'att'), text: t.publie ? 'Publié' : 'Brouillon' })]),
+      l.appendChild(el('div', { class: 'carte avecCroquis' }, [croquisTour(t.forme), el('div', { class: 'corps' }, [
+        el('div', { class: 'rang' }, [el('b', { class: 'etire', text: t.titre, style: 'font-size:19px' }), el('span', { class: 'pastille ' + (t.publie ? 'ok' : 'att'), text: t.publie ? 'Publié' : 'Brouillon' })]),
         el('p', { class: 'gris', text: t.arrets + (t.arrets > 1 ? ' arrêts' : ' arrêt') + ' · ' + (t.mode === 'voiture' ? 'en voiture' : 'à pied') }),
         el('div', { class: 'rang' }, [
-          el('button', { class: 'etire', text: 'Modifier', onclick: () => ouvrirTour(t.id, 'vEditeur') }),
+          el('button', { class: 'etire sombre', text: 'Modifier', onclick: () => ouvrirTour(t.id, 'vEditeur') }),
           el('button', { class: 'etire', text: 'Partager', onclick: () => ouvrirTour(t.id, 'vPartage') })
         ])
-      ]));
+      ])]));
     });
     $('quotaTours').textContent = quota.limite === null ? 'Abonnement : places illimitées.' : 'Places offertes utilisées ce mois-ci : ' + quota.prises + ' sur ' + quota.limite + '.';
     montrer('vTours');

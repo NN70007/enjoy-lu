@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.6';
+var VERSION = '2026-12-28.1';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -203,7 +203,7 @@ function guidePage_(req) {
   var g = guideAffiche_(req.page);
   var tours = lire_('Tours').filter(function (t) { return String(t.email) === String(g.email) && t.publie; }).map(function (t) {
     var c = contenu_(t);
-    return { id: String(t.id), titre: String(t.titre), ville: c.ville || '', arrets: (c.arrets || []).length, mode: c.mode || 'pied', langues: [c.langue || 'fr'].concat(languesPretes_(c)), maj: Number(t.maj) };
+    return { id: String(t.id), titre: String(t.titre), ville: c.ville || '', arrets: (c.arrets || []).length, mode: c.mode || 'pied', langues: [c.langue || 'fr'].concat(languesPretes_(c)), maj: Number(t.maj), forme: forme_(c) };
   });
   tours.sort(function (a, b) { return b.maj - a.maj; });
   return { nom: String(g.nom || ''), bio: String(g.bio || ''), photo: !!g.photo, tours: tours };
@@ -289,7 +289,7 @@ function nettoyerTour_(src) {
 }
 function resume_(t) {
   var c = contenu_(t);
-  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr', langues: c.langues || [] };
+  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr', langues: c.langues || [], forme: forme_(c) };
 }
 function monTour_(g, id) {
   var t = lire_('Tours').filter(function (x) { return String(x.id) === String(id) && String(x.email) === String(g.email); })[0];
@@ -663,6 +663,22 @@ function adminVoixTester_(req) {
   if (n >= CONFIG.ESSAIS_VOIX_HEURE) throw err_('trop', 'Trop d\'essais de voix. Réessayez dans une heure.');
   cache.put('essais-voix', String(n + 1), 3600);
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
+}
+
+/* Forme du parcours pour le croquis des cartes : points ramenés dans un carré 0..100, sans aucune coordonnée réelle. */
+function forme_(c) {
+  var ar = (c.arrets || []).map(function (a) { return [Number(a.lat), Number(a.lon)]; });
+  var tr = (c.trace || []).length > 1 ? c.trace : ar;
+  if (!ar.length && !tr.length) return null;
+  var pas = Math.max(1, Math.ceil(tr.length / 60)), li = [];
+  for (var i = 0; i < tr.length; i += pas) li.push(tr[i]);
+  if (tr.length && li[li.length - 1] !== tr[tr.length - 1]) li.push(tr[tr.length - 1]);
+  var tous = li.concat(ar), k = Math.cos(tous[0][0] * Math.PI / 180);
+  var xs = tous.map(function (p) { return p[1] * k; }), ys = tous.map(function (p) { return -p[0]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  var e = Math.max(x1 - x0, y1 - y0, 1e-6), dx = (e - (x1 - x0)) / 2, dy = (e - (y1 - y0)) / 2;
+  function plat(l) { var r = []; l.forEach(function (p) { r.push(Math.round((p[1] * k - x0 + dx) / e * 100), Math.round((-p[0] - y0 + dy) / e * 100)); }); return r; }
+  return { l: plat(li), a: plat(ar) };
 }
 
 var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true };
