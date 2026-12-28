@@ -381,4 +381,38 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('admin_reglages_enregistrer', { jeton: a, paiement_fournisseur: 'aucun' }).paiement.choisi === 'aucun' && s.appel('tours_lister', { jeton: g }).options.vente === false, 'retour à « pas de vente en ligne »');
 }
 
+{ // intelligence artificielle : clé Claude dans les propriétés du script, vérification réservée à l'administrateur
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  let r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.ia.pret === false && r.ia.propriete === 'CLE_CLAUDE' && r.ia.nom === 'Claude (Anthropic)' && /^claude-/.test(r.ia.modele), 'au départ : clé manquante, modèle par défaut');
+  const defaut = r.ia.modele, avant = s.appelsWeb.length;
+  ok(s.appel('admin_ia_verifier', { jeton: g }).erreur === 'interdit' && s.appel('admin_ia_verifier', {}).erreur === 'session' && s.appel('admin_reglages_enregistrer', { jeton: g, ia_modele: 'claude-x-1' }).erreur === 'interdit', 'fermé à un guide et sans connexion');
+  ok(s.appel('admin_ia_verifier', { jeton: a }).erreur === 'cle' && s.appelsWeb.length === avant, 'sans clé : refus, aucun appel à Claude');
+  s.proprietes.CLE_CLAUDE = 'sk-ant-secret-789';
+  r = s.appel('admin_reglages_lire', { jeton: a });
+  ok(r.ia.pret === true && !JSON.stringify(r).includes('secret'), 'clé présente signalée, sans jamais sortir');
+  s.web.reponse = () => ({ code: 200, texte: '{"input_tokens":8}' });
+  r = s.appel('admin_ia_verifier', { jeton: a });
+  const d1 = s.appelsWeb[s.appelsWeb.length - 2], d2 = s.appelsWeb[s.appelsWeb.length - 1];
+  ok(r.ok && r.modele === defaut && s.appelsWeb.length === avant + 2 && !JSON.stringify(r).includes('secret'), 'clé acceptée : deux appels, la clé ne revient pas');
+  ok(d1.url === 'https://api.anthropic.com/v1/messages/count_tokens' && d1.options.headers['x-api-key'] === 'sk-ant-secret-789' && d1.options.headers['anthropic-version'] && JSON.parse(d1.options.payload).max_tokens === undefined, 'premier appel : comptage gratuit');
+  ok(d2.url === 'https://api.anthropic.com/v1/messages' && JSON.parse(d2.options.payload).max_tokens === 1 && JSON.parse(d2.options.payload).model === defaut && d2.options.muteHttpExceptions === true, 'second appel : une réponse d\'un seul jeton');
+  const cas = (rep) => { s.web.reponse = rep; const x = s.appel('admin_ia_verifier', { jeton: a }); return x.erreur === 'ia' && !JSON.stringify(x).includes('secret') ? x.message : 'PAS IA ' + JSON.stringify(x); };
+  ok(/refusé la clé/.test(cas(() => ({ code: 401, texte: '{"error":{"type":"authentication_error","message":"invalid x-api-key sk-ant-secret-789"}}' }))), 'clé refusée : message clair, le texte de Claude n\'est pas relayé');
+  ok(/ne connaît pas le modèle/.test(cas(() => ({ code: 404, texte: '{}' }))) && /ne connaît pas le modèle/.test(cas(() => ({ code: 400, texte: '{}' }))), 'modèle inconnu (refus dès le comptage)');
+  ok(/Crédit épuisé/.test(cas((u) => (u.includes('count_tokens') ? { code: 200, texte: '{}' } : { code: 402, texte: '{}' }))), 'crédit épuisé');
+  ok(/plafond de dépense atteint/.test(cas((u) => (u.includes('count_tokens') ? { code: 200, texte: '{}' } : { code: 400, texte: '{}' }))), 'plafond de l\'espace de travail atteint');
+  ok(/Plafond de dépense mensuel/.test(cas((u) => (u.includes('count_tokens') ? { code: 200, texte: '{}' } : { code: 429, texte: '{"error":{"type":"rate_limit_error","details":{"error_code":"enforced_spend_limit_reached"}}}' }))), 'plafond mensuel du compte');
+  ok(/Trop de demandes/.test(cas(() => ({ code: 429, texte: '{}' }))) && /indisponible/.test(cas(() => ({ code: 529, texte: 'pas du json' }))), 'trop de demandes ; service indisponible');
+  ok(s.appel('admin_reglages_enregistrer', { jeton: a, ia_modele: 'gpt-4' }).erreur === 'ia' && s.appel('admin_reglages_enregistrer', { jeton: a, ia_modele: 'claude-x"><script>' }).erreur === 'ia', 'nom de modèle non valide refusé');
+  r = s.appel('admin_reglages_enregistrer', { jeton: a, ia_modele: ' claude-sonnet-5-6 ' });
+  ok(r.ia.modele === 'claude-sonnet-5-6' && r.voix.choisi === 'aucun' && r.paiement.choisi === 'aucun', 'modèle changé ; voix et paiement ne bougent pas');
+  s.web.reponse = () => ({ code: 200, texte: '{}' }); s.appel('admin_ia_verifier', { jeton: a });
+  ok(JSON.parse(s.appelsWeb[s.appelsWeb.length - 1].options.payload).model === 'claude-sonnet-5-6', 'la vérification utilise le modèle réglé');
+  ok(!JSON.stringify(s.feuilles.Reglages._lignes).includes('secret') && !JSON.stringify(s.feuilles).includes('sk-ant'), 'la clé n\'est écrite dans aucune feuille');
+  let der; for (let i = 0; i < 25; i++) der = s.appel('admin_ia_verifier', { jeton: a });
+  ok(der.erreur === 'trop', 'pas plus de 20 vérifications par heure');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');

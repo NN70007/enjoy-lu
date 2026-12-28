@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-28.2';
+var VERSION = '2026-12-28.3';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -499,9 +499,61 @@ function admins_() {
 }
 function estAdmin_(g) { return admins_().indexOf(String(g.email).toLowerCase()) >= 0; }
 function admin_(req) { var g = session_(req); if (!estAdmin_(g)) throw err_('interdit', 'Réservé à l\'administrateur.'); return g; }
+/* ---------- intelligence artificielle : Claude (Anthropic) ----------
+   Servira à « Demander à l'IA » et à la traduction automatique (pas encore codées).
+   La clé n'existe que dans les propriétés du script (CLE_CLAUDE) : jamais dans le code, la feuille, les journaux ni les réponses.
+   Le modèle se change dans l'administration (réglage ia_modele) ; modeleDefaut est le seul endroit où un nom de modèle est écrit. */
+var IA = { nom: 'Claude (Anthropic)', propriete: 'CLE_CLAUDE', modeleDefaut: 'claude-haiku-5-5', version: '2026-10-21', url: 'https://api.anthropic.com/v1/messages' };
+function iaPublic_() {
+  return { nom: IA.nom, propriete: IA.propriete, pret: !!PropertiesService.getScriptProperties().getProperty(IA.propriete), modele: reglage_('ia_modele') };
+}
+/* Appel à Claude : renvoie seulement le code HTTP et, s'il y en a un, le code d'erreur détaillé (jamais le texte de la réponse). */
+function iaAppeler_(cle, chemin, corps) {
+  var r;
+  try {
+    r = UrlFetchApp.fetch(IA.url + chemin, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': cle, 'anthropic-version': IA.version }, payload: JSON.stringify(corps) });
+  } catch (e) { throw err_('ia', 'Claude n\'a pas pu être joint. Réessayez dans un instant.'); }
+  var code = r.getResponseCode(), detail = '';
+  if (code !== 200) { try { var j = JSON.parse(r.getContentText()); detail = String((j.error && j.error.details && j.error.details.error_code) || ''); } catch (e) {} }
+  return { code: code, detail: detail };
+}
+/* Vérification de la clé, au moindre coût :
+   1) comptage de jetons (gratuit) : la clé est-elle acceptée, le modèle existe-t-il ?
+   2) une réponse d'un seul jeton (une fraction de centime) : reste-t-il du crédit, le plafond est-il atteint ? */
+function adminIaVerifier_(req) {
+  admin_(req);
+  var cle = PropertiesService.getScriptProperties().getProperty(IA.propriete), modele = reglage_('ia_modele');
+  if (!cle) throw err_('cle', 'Clé manquante : ajoutez ' + IA.propriete + ' dans les propriétés du script.');
+  var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-ia') || 0);
+  if (n >= 20) throw err_('trop', 'Trop de vérifications. Réessayez dans une heure.');
+  cache.put('essais-ia', String(n + 1), 3600);
+  var corps = { model: modele, messages: [{ role: 'user', content: 'ok' }] };
+  var a = iaAppeler_(cle, '/count_tokens', corps);
+  if (a.code !== 200) throw iaErreur_(a, modele, true);
+  corps.max_tokens = 1;
+  var b = iaAppeler_(cle, '', corps);
+  if (b.code !== 200) throw iaErreur_(b, modele, false);
+  return { nom: IA.nom, modele: modele };
+}
+function iaErreur_(r, modele, gratuit) {
+  var c = r.code;
+  if (c === 401) return err_('ia', 'Claude a refusé la clé : elle est incorrecte, révoquée ou expirée. Vérifiez ' + IA.propriete + ' dans les propriétés du script.');
+  if (c === 403) return err_('ia', 'Cette clé n\'a pas le droit d\'utiliser le modèle « ' + modele + ' ». Vérifiez l\'espace de travail de la clé dans la Console Claude.');
+  if (c === 402) return err_('ia', 'Crédit épuisé ou problème de facturation : ajoutez du crédit dans la Console Claude.');
+  if (c === 429) return r.detail === 'enforced_spend_limit_reached'
+    ? err_('ia', 'Plafond de dépense mensuel du compte atteint. Il se relève dans la Console Claude, ou attendez le mois prochain.')
+    : err_('ia', 'Trop de demandes à Claude en ce moment. Réessayez dans une minute.');
+  if (c === 404 || (c === 400 && gratuit)) return err_('ia', 'Claude ne connaît pas le modèle « ' + modele + ' ». Corrigez le nom du modèle.');
+  if (c === 400) return err_('ia', 'La clé est acceptée, mais Claude refuse de répondre : crédit épuisé ou plafond de dépense atteint (organisation ou espace de travail). Vérifiez le solde et les limites dans la Console Claude.');
+  if (c >= 500) return err_('ia', 'Claude est momentanément indisponible (code ' + c + '). Réessayez plus tard.');
+  return err_('ia', 'Claude a refusé la demande (code ' + c + ').');
+}
+
 var REGLAGES = {
   voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } },
-  paiement_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || PAIEMENTS.hasOwnProperty(v); } }
+  paiement_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || PAIEMENTS.hasOwnProperty(v); } },
+  ia_modele: { defaut: IA.modeleDefaut, valide: function (v) { return /^claude-[a-z0-9][a-z0-9.-]{2,60}$/.test(v); } }
 };
 function reglage_(cle) {
   var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0], v = l ? String(l.valeur) : '';
@@ -623,7 +675,7 @@ function paiementsPublics_() {
 function adminReglagesLire_(req) {
   admin_(req);
   return { voix: { choisi: reglage_('voix_fournisseur'), fournisseurs: fournisseursPublics_(), langues: LANGUES_VOIX, essaiMax: CONFIG.ESSAI_VOIX_MAX },
-    paiement: { choisi: reglage_('paiement_fournisseur'), fournisseurs: paiementsPublics_() } };
+    paiement: { choisi: reglage_('paiement_fournisseur'), fournisseurs: paiementsPublics_() }, ia: iaPublic_() };
 }
 function adminReglagesEnregistrer_(req) {
   var g = admin_(req), id, pr;
@@ -638,6 +690,11 @@ function adminReglagesEnregistrer_(req) {
     if (!REGLAGES.paiement_fournisseur.valide(id)) throw err_('paiement', 'Prestataire de paiement inconnu.');
     if (id !== 'aucun') { pr = proprietesPaiement_(PAIEMENTS[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
     reglageEcrire_('paiement_fournisseur', id, g);
+  }
+  if (req.ia_modele !== undefined) {
+    id = String(req.ia_modele).trim();
+    if (!REGLAGES.ia_modele.valide(id)) throw err_('ia', 'Nom de modèle non valide. Exemple : ' + IA.modeleDefaut + '.');
+    reglageEcrire_('ia_modele', id, g);
   }
   return adminReglagesLire_(req);
 }
@@ -710,7 +767,7 @@ function couvertureLire_(req) {
   return { mime: 'image/jpeg', image: Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes()) };
 }
 
-var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true, couverture_lire: true };
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, admin_ia_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true, couverture_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
@@ -720,5 +777,5 @@ var ACTIONS = {
   photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
   page_enregistrer: pageEnregistrer_, page_photo: pagePhoto_, guide_page: guidePage_, guide_photo: guidePhoto_, couverture_enregistrer: couvertureEnregistrer_, couverture_lire: couvertureLire_,
   son_ajouter: sonAjouter_, son_supprimer: photoSupprimer_, son_lire: photoLire_,
-  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
+  admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_, admin_ia_verifier: adminIaVerifier_
 };
