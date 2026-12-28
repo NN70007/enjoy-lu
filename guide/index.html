@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228a"></script>
-<script src="lib/ecrans.js?v=20261228a"></script>
+<script src="lib/ecrans-langues.js?v=20261228b"></script>
+<script src="lib/ecrans.js?v=20261228b"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -65,8 +65,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 [hidden]{display:none!important}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
-<link rel="stylesheet" href="lib/habit.css?v=20261228a">
-<script src="lib/croquis.js?v=20261228a"></script>
+<link rel="stylesheet" href="lib/habit.css?v=20261228b">
+<script src="lib/croquis.js?v=20261228b"></script>
 </head>
 <body>
 
@@ -150,6 +150,14 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <details class="carte">
       <summary style="font-weight:600;min-height:28px;cursor:pointer">Réglages du tour</summary>
       <label for="tTitre">Titre<input type="text" id="tTitre" maxlength="120"></label>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <b style="font-size:14px">Photo de couverture</b>
+        <div id="cvApercu"></div>
+        <div class="rang"><button type="button" class="etire" id="cvChoisir">Choisir une photo</button><button type="button" class="etire danger" id="cvRetirer" hidden>Retirer</button></div>
+        <input type="file" id="cvFichier" accept="image/*" hidden>
+        <p class="petit">Sans photo, la carte du tour montre le dessin du parcours.</p>
+        <p class="msg" id="cvMsg" role="status"></p>
+      </div>
       <label for="tVille">Ville<input type="text" id="tVille" maxlength="80"></label>
       <div class="rang">
         <label class="etire" for="tLangue">J'écris en<select id="tLangue"><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="lb">Lëtzebuergesch</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="ru">Русский</option><option value="pl">Polski</option><option value="ja">日本語</option><option value="zh">中文</option></select></label>
@@ -293,8 +301,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228a"></script>
-<script src="lib/qrcode.js?v=20261228a"></script>
+<script src="config.js?v=20261228b"></script>
+<script src="lib/qrcode.js?v=20261228b"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -363,7 +371,9 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     const l = $('lTours'); l.textContent = '';
     if (!tours.length) l.appendChild(el('p', { class: 'gris', text: 'Aucun tour pour l\'instant. Créez le premier : posez vos arrêts sur la carte, écrivez ce que vous racontez, puis partagez.' }));
     tours.forEach((t) => {
-      l.appendChild(el('div', { class: 'carte avecCroquis' }, [croquisTour(t.forme), el('div', { class: 'corps' }, [
+      const cq = croquisTour(t.forme);
+      if (t.couverture) couvertureDe(t.id).then((d) => couvrirCroquis(cq, d));
+      l.appendChild(el('div', { class: 'carte avecCroquis' }, [cq, el('div', { class: 'corps' }, [
         el('div', { class: 'rang' }, [el('b', { class: 'etire', text: t.titre, style: 'font-size:19px' }), el('span', { class: 'pastille ' + (t.publie ? 'ok' : 'att'), text: t.publie ? 'Publié' : 'Brouillon' })]),
         el('p', { class: 'gris', text: t.arrets + (t.arrets > 1 ? ' arrêts' : ' arrêt') + ' · ' + (t.mode === 'voiture' ? 'en voiture' : 'à pied') }),
         el('div', { class: 'rang' }, [
@@ -389,7 +399,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function ouvrirTour(id, vue) {
     const r = await api('tour_lire', { id: id });
     if (!r.ok) return;
-    tour = r.tour; photosTour = r.photos || null;
+    tour = r.tour; photosTour = r.photos || null; majCouverture(!!r.couverture);
     if (vue === 'vPartage') ouvrirPartage(); else ouvrirEditeur();
   }
 
@@ -826,6 +836,29 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   const dirPage = (r, bon) => { $('pgMsg').className = r.ok ? 'msg bon' : 'msg'; $('pgMsg').textContent = r.ok ? bon : r.message; if (r.ok) guide = r.guide; majPage(); };
   $('pgBio').addEventListener('input', () => { clearTimeout(tBio); $('pgMsg').textContent = ''; tBio = setTimeout(async () => dirPage(await api('page_enregistrer', { bio: $('pgBio').value }), 'Présentation enregistrée.'), 800); });
   $('pgVisible').addEventListener('change', async () => { const v = $('pgVisible').checked; dirPage(await api('page_enregistrer', { visible: v, bio: $('pgBio').value }), v ? 'Votre page est en ligne.' : 'Votre page n\'est plus affichée.'); });
+  /* ---------- photo de couverture du tour ---------- */
+  const couvertures = {};
+  async function couvertureDe(id) { if (!couvertures[id]) { const r = await api('couverture_lire', { tour: id }); if (r.ok) couvertures[id] = r.image; } return couvertures[id] || ''; }
+  function majCouverture(presente) {
+    const z = $('cvApercu'); z.textContent = ''; $('cvMsg').textContent = '';
+    const cq = croquisTour(null); cq.style.height = '150px'; z.appendChild(cq);
+    $('cvRetirer').hidden = !presente; $('cvChoisir').textContent = presente ? 'Changer la photo' : 'Choisir une photo';
+    if (presente) couvertureDe(tour.id).then((d) => couvrirCroquis(cq, d));
+  }
+  $('cvChoisir').onclick = () => $('cvFichier').click();
+  $('cvFichier').addEventListener('change', async () => {
+    const f = ($('cvFichier').files || [])[0]; $('cvFichier').value = ''; if (!f) return;
+    $('cvMsg').className = 'msg bon'; $('cvMsg').textContent = 'Envoi de la photo…';
+    let image; try { image = await alleger(f); } catch (e) { $('cvMsg').className = 'msg'; $('cvMsg').textContent = 'Cette photo n\'a pas pu être lue.'; return; }
+    const r = await api('couverture_enregistrer', { tour: tour.id, image: image });
+    if (r.ok) { couvertures[tour.id] = image; majCouverture(true); $('cvMsg').className = 'msg bon'; $('cvMsg').textContent = 'Photo de couverture enregistrée.'; }
+    else { $('cvMsg').className = 'msg'; $('cvMsg').textContent = r.message; }
+  });
+  $('cvRetirer').onclick = async () => {
+    const r = await api('couverture_enregistrer', { tour: tour.id, image: '' });
+    if (r.ok) { delete couvertures[tour.id]; majCouverture(false); $('cvMsg').className = 'msg bon'; $('cvMsg').textContent = 'Photo de couverture retirée.'; }
+    else { $('cvMsg').className = 'msg'; $('cvMsg').textContent = r.message; }
+  };
   $('pgChoisir').onclick = () => $('pgFichier').click();
   $('pgFichier').addEventListener('change', async () => {
     const f = ($('pgFichier').files || [])[0]; $('pgFichier').value = ''; if (!f) return;

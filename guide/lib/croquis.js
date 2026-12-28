@@ -12,3 +12,8 @@ window.croquisTour = function (forme) {
   e.innerHTML = '<svg viewBox="-8 -8 116 116" preserveAspectRatio="xMidYMid meet"><path d="' + d + '"/>' + c + '</svg>';
   return e;
 };
+/* Photo de couverture : remplace le croquis une fois l'image reçue (donnee = base64 JPEG). */
+window.couvrirCroquis = function (e, donnee) {
+  if (!e || !/^[A-Za-z0-9+/=]+$/.test(String(donnee || ''))) return;
+  e.classList.add('photo'); e.style.backgroundImage = 'url(data:image/jpeg;base64,' + donnee + ')';
+};
