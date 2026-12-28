@@ -35,3 +35,39 @@ button.sombre{background:#212529;border-color:#212529;color:#fff}
 .croquis.photo{background-size:cover;background-position:center;height:168px}
 .croquis.photo svg{display:none}
 #cvApercu{width:100%;height:150px;border-radius:10px;overflow:hidden}
+/* Colonnes de regroupement : transparentes sur téléphone */
+.cote,.principal{display:contents}
+/* ---------- Espace guide sur ordinateur (écran large) ---------- */
+@media (min-width:1000px){
+  .vue{max-width:680px;border-left:0!important;border-right:0!important}
+  .cote,.principal{display:flex;flex-direction:column;gap:14px;min-width:0}
+  /* Mes tours : les tours en grille, les réglages du guide dans une colonne à droite */
+  #vTours{max-width:1180px}
+  #vTours>.pad{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto auto 1fr;column-gap:32px;row-gap:18px;align-content:start;padding:28px 32px 48px}
+  #vTours>.pad>.rang:first-child{grid-column:1/-1}
+  #vTours>.pad>.rang:nth-child(2){grid-column:1;justify-content:flex-start}
+  #vTours>.pad>.rang:nth-child(2)>button{flex:0 0 auto;min-width:210px}
+  #vTours #lTours{grid-column:1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px!important;align-items:start;align-self:start}
+  #vTours #lTours>p{grid-column:1/-1}
+  #vTours .cote{grid-column:2;grid-row:2/span 2}
+  #vTours .carte.bas{margin-top:0}
+  h1.grand{font-size:40px}
+  /* Éditeur : grande carte à gauche, outils à droite */
+  #vEditeur{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) 470px;grid-template-rows:auto auto 1fr;min-height:100vh}
+  #vEditeur[hidden]{display:none}
+  #vEditeur>.barre{grid-column:1/-1;padding:10px 24px}
+  #vEditeur>#carte{grid-column:1;grid-row:2/span 2;position:sticky;top:67px;height:calc(100vh - 67px);min-height:0}
+  #vEditeur>div:nth-child(3){grid-column:2;border-left:1px solid var(--ligne);padding:16px 24px!important}
+  #vEditeur>.pad{grid-column:2;border-left:1px solid var(--ligne);padding:18px 24px 32px}
+  #vEditeur .barre h1{font-size:21px}
+  /* Arrêt : le texte à gauche, la voix, les photos et la vidéo à droite */
+  #vArret{max-width:1180px}
+  #vArret>.pad{display:grid;grid-template-columns:minmax(0,1fr) 420px;column-gap:32px;row-gap:18px;align-content:start;padding:24px 32px 48px}
+  #vArret>.pad>.principal{grid-column:1}
+  #vArret>.pad>.cote{grid-column:2;grid-row:1/span 2}
+  #vArret #aTexte{min-height:340px}
+  #vArret .rang.bas{margin-top:8px}
+  #vArret .barre{padding:10px 24px}
+  /* Partage, langues, traduction, groupe, connexion : une colonne confortable au centre */
+  #vConnexion>.pad{justify-content:center;padding-top:48px}
+}

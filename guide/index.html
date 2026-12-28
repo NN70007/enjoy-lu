@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228b"></script>
-<script src="lib/ecrans.js?v=20261228b"></script>
+<script src="lib/ecrans-langues.js?v=20261228c"></script>
+<script src="lib/ecrans.js?v=20261228c"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -65,8 +65,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 [hidden]{display:none!important}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
-<link rel="stylesheet" href="lib/habit.css?v=20261228b">
-<script src="lib/croquis.js?v=20261228b"></script>
+<link rel="stylesheet" href="lib/habit.css?v=20261228c">
+<script src="lib/croquis.js?v=20261228c"></script>
 </head>
 <body>
 
@@ -100,6 +100,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <button class="plein etire" id="bNouveau">Créer un tour</button>
     </div>
     <div id="lTours" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="cote">
     <div class="carte">
       <label for="nomGuide">Votre nom, tel que vos clients le verront<input type="text" id="nomGuide" maxlength="80" placeholder="Prénom Nom"></label>
       <div class="msg bon" id="mNom"></div>
@@ -126,6 +127,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <h2>Offre gratuite</h2>
       <p class="gris">1 tour publié, 5 places offertes par mois (codes clients et de groupe).</p>
       <p style="font-size:14px" id="quotaTours"></p>
+    </div>
     </div>
   </div>
 </section>
@@ -206,9 +208,12 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 <section class="vue" id="vArret" hidden>
   <div class="barre"><button class="retour" id="bRetourEd" aria-label="Retour au tour">‹</button><h1 id="aTitre"></h1></div>
   <div class="pad" style="background:#fff">
+    <div class="principal">
     <label for="aNom">Nom du lieu<input type="text" id="aNom" maxlength="120"></label>
     <label for="aTexte">Ce que le visiteur entend<textarea id="aTexte" rows="9" maxlength="6000" placeholder="Écrivez ici ce que vous racontez devant ce lieu. Pour dicter, touchez le micro du clavier."></textarea></label>
     <p class="petit" id="aCompte"></p>
+    </div>
+    <div class="cote">
     <div class="carte">
       <div class="rang"><h2 class="etire">Voix</h2><span class="pastille ok" id="vxEtat"></span></div>
       <p class="petit" id="vxAide"></p>
@@ -238,6 +243,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <p class="petit">Mettez votre vidéo sur YouTube en « non répertoriée », puis collez son lien ici. Elle se lit seulement avec du réseau.</p>
       <div class="msg" id="vidMsg" role="alert"></div>
     </div>
+    </div>
+    <div class="principal">
     <div>
       <div class="rang" style="justify-content:space-between"><label for="aRayon" style="flex-direction:row">Distance de déclenchement</label><span class="gris" id="aRayonTxt"></span></div>
       <input type="range" id="aRayon" min="15" max="150" step="5">
@@ -247,6 +254,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <button class="plein etire" id="bArretOk">Terminé</button>
     </div>
     <button class="danger" id="bSupprArret">Supprimer cet arrêt</button>
+    </div>
   </div>
 </section>
 
@@ -301,8 +309,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228b"></script>
-<script src="lib/qrcode.js?v=20261228b"></script>
+<script src="config.js?v=20261228c"></script>
+<script src="lib/qrcode.js?v=20261228c"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -409,7 +417,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (carte || !window.L) return;
     carte = L.map('carte', { zoomControl: true, attributionControl: true }).setView([49.6106, 6.1302], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(carte);
-    ligne = L.polyline([], { color: '#0F766E', weight: 5, opacity: .85 }).addTo(carte);
+    ligne = L.polyline([], { color: '#C2255C', weight: 5, opacity: .85 }).addTo(carte);
     carte.on('click', (e) => ajouterArret(e.latlng.lat, e.latlng.lng));
   }
   function ouvrirEditeur() {
