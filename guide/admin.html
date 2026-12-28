@@ -148,9 +148,11 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     const ia = etat.ia, z = $('blocIA'); z.textContent = '';
     const c = el('div', { class: 'carte' }, [el('div', {}, [el('b', { text: ia.nom, style: 'display:block;font-size:17px' }), el('span', { class: 'gris', text: 'Fournisseur de l\'intelligence artificielle du site.' })])]);
     if (!ia.pret) c.appendChild(el('p', { class: 'gris' }, [document.createTextNode('À ajouter dans les propriétés du script :'), el('br'), el('code', { text: ia.propriete })]));
-    const champ = el('input', { type: 'text', id: 'iaModele', value: ia.modele, maxlength: '64', autocomplete: 'off', spellcheck: 'false', style: 'font:inherit;font-size:16px;font-weight:400;min-height:48px;border:1px solid var(--bord);border-radius:10px;padding:0 14px;width:100%;background:var(--blanc);color:var(--encre)' });
-    c.appendChild(el('label', { for: 'iaModele' }, [document.createTextNode('Modèle utilisé'), champ]));
-    c.appendChild(el('div', { class: 'rang' }, [el('span', { class: 'etire' }), el('button', { text: 'Enregistrer le modèle', id: 'iaEnr', onclick: enregistrerModele })]));
+    const style = 'font:inherit;font-size:16px;font-weight:400;min-height:48px;border:1px solid var(--bord);border-radius:10px;padding:0 14px;width:100%;background:var(--blanc);color:var(--encre)';
+    const champ = (id, titre, aide, valeur) => el('label', { for: id }, [document.createTextNode(titre), el('input', { type: 'text', id: id, value: valeur, maxlength: '64', autocomplete: 'off', spellcheck: 'false', style: style }), el('span', { class: 'gris', style: 'font-weight:400', text: aide })]);
+    c.appendChild(champ('iaCreation', 'Modèle pour créer un tour', 'Modèle fort : il choisit les lieux et rédige le récit.', ia.modeles.creation));
+    c.appendChild(champ('iaTraduction', 'Modèle pour traduire', 'Modèle léger : moins cher, suffisant pour traduire.', ia.modeles.traduction));
+    c.appendChild(el('div', { class: 'rang' }, [el('span', { class: 'etire' }), el('button', { text: 'Enregistrer les modèles', id: 'iaEnr', onclick: enregistrerModele })]));
     c.appendChild(el('div', { class: 'rang' }, [
       el('span', { class: 'pastille ' + (ia.pret ? 'ok' : 'att'), id: 'iaEtat', text: ia.pret ? 'Clé présente' : 'Clé manquante' }), el('span', { class: 'etire' }),
       el('button', Object.assign({ text: 'Vérifier la clé', id: 'iaVerif', 'aria-label': 'Vérifier la clé : ' + ia.nom, onclick: verifierIA }, ia.pret ? {} : { disabled: '' }))
@@ -159,17 +161,17 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
   }
   async function enregistrerModele() {
     const m = $('mIA'), b = $('iaEnr'); b.disabled = true; m.className = 'msg bon'; m.textContent = 'Enregistrement…';
-    const r = await api('admin_reglages_enregistrer', { ia_modele: $('iaModele').value });
+    const r = await api('admin_reglages_enregistrer', { ia_modele_creation: $('iaCreation').value, ia_modele_traduction: $('iaTraduction').value });
     b.disabled = false;
     if (!r.ok) { m.className = 'msg'; m.textContent = r.message; return; }
-    etat = r; dessinerIA(); $('mIA').className = 'msg bon'; $('mIA').textContent = 'Enregistré : modèle ' + r.ia.modele + '.';
+    etat = r; dessinerIA(); $('mIA').className = 'msg bon'; $('mIA').textContent = 'Enregistré : ' + r.ia.modeles.creation + ' pour créer un tour, ' + r.ia.modeles.traduction + ' pour traduire.';
   }
   async function verifierIA() {
     const m = $('mIA'), b = $('iaVerif'); b.disabled = true; b.textContent = 'Vérification…'; m.textContent = '';
     const r = await api('admin_ia_verifier');
     b.disabled = false; b.textContent = 'Vérifier la clé';
     m.className = r.ok ? 'msg bon' : 'msg';
-    m.textContent = r.ok ? 'Claude accepte la clé et répond avec le modèle ' + r.modele + '.' : r.message;
+    m.textContent = r.ok ? 'Claude accepte la clé. Les deux modèles sont reconnus : ' + r.modeles.creation + ' et ' + r.modeles.traduction + '.' : r.message;
   }
   const msg = (groupe) => $(groupe === 'voix' ? 'mChoix' : 'mPaiement');
   async function choisir(groupe, id, nom) {
