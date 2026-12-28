@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-28.6';
+var VERSION = '2026-12-28.7';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -250,6 +250,12 @@ function languesPretes_(c) {
   });
 }
 /* Photos : la liste d'un arrêt ne contient que des identifiants ; les images sont dans un dossier Drive privé. */
+/* Crédit d'une photo (auteur, licence, source), par identifiant de photo : obligatoire pour les photos sous licence libre. */
+function creditsPhotos_(v) {
+  var out = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) Object.keys(v).slice(0, 20).forEach(function (k) { var t = texte_(v[k], 200); if (/^[a-z0-9]{12}$/.test(k) && typeof v[k] === 'string' && t) out[k] = t; });
+  return out;
+}
 function idsPhotos_(v) {
   var out = [];
   (Array.isArray(v) ? v : []).forEach(function (x) { x = String(x); if (/^[a-z0-9]{12}$/.test(x) && out.indexOf(x) < 0 && out.length < CONFIG.PHOTOS_PAR_ARRET) out.push(x); });
@@ -277,7 +283,7 @@ function nettoyerTour_(src) {
     var lat = Number(a.lat), lon = Number(a.lon);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw err_('arret', 'Position d\'un arrêt non valide.');
     return { id: 'a' + (i + 1), nom: texte_(a.nom, 120) || ('Arrêt ' + (i + 1)), lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5,
-      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), video: video_(a.video), son: /^[a-z0-9]{12}$/.test(String(a.son || '')) ? String(a.son) : '' };
+      rayon: Math.round(nombre_(a.rayon, 15, 500, 40)), texte: texte_(a.texte, CONFIG.MAX_TEXTE), t: tradArret_(a.t, langues), photos: idsPhotos_(a.photos), credits: creditsPhotos_(a.credits), video: video_(a.video), son: /^[a-z0-9]{12}$/.test(String(a.son || '')) ? String(a.son) : '' };
   });
   var trace = (Array.isArray(src.trace) ? src.trace : []).slice(0, CONFIG.MAX_TRACE).map(function (p) {
     return [Math.round(Number(p[0]) * 1e5) / 1e5, Math.round(Number(p[1]) * 1e5) / 1e5];
@@ -319,7 +325,10 @@ function tourEnregistrer_(req) {
   }
   var miennes = {};   /* un arrêt ne peut montrer que des photos déposées pour ce tour */
   if (ligne) lire_('Medias').forEach(function (m) { if (String(m.tour) === String(ligne.id)) miennes[String(m.id)] = String(m.type) === 'son' ? 'son' : 'photo'; });
-  c.arrets.forEach(function (a) { a.photos = a.photos.filter(function (x) { return miennes[x] === 'photo'; }); if (miennes[a.son] !== 'son') a.son = ''; });
+  c.arrets.forEach(function (a) {
+    a.photos = a.photos.filter(function (x) { return miennes[x] === 'photo'; }); if (miennes[a.son] !== 'son') a.son = '';
+    Object.keys(a.credits).forEach(function (k) { if (a.photos.indexOf(k) < 0) delete a.credits[k]; });
+  });
   var champs = decouper_(JSON.stringify(c));
   if (!ligne) {
     var id; do { id = hasard_(8, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (x) { return String(x.id) === id; }));
