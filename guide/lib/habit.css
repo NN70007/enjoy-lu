@@ -71,3 +71,7 @@ button.sombre{background:#212529;border-color:#212529;color:#fff}
   /* Partage, langues, traduction, groupe, connexion : une colonne confortable au centre */
   #vConnexion>.pad{justify-content:center;padding-top:48px}
 }
+/* Réussite en vert, pour ne pas la confondre avec une erreur (rouge) ni avec la couleur d'accent */
+.msg.bon{color:#1E6B45}
+.pastille.ok{background:#E3F3EA;color:#1E6B45}
+@media (prefers-color-scheme:dark){:root.nuit .msg.bon{color:#7BD3A4}:root.nuit .pastille.ok{background:#173326;color:#7BD3A4}}
