@@ -1,0 +1,9 @@
+# Pilote des audioguides : aucune page ni aucun fichier de ce dossier ne doit être référencé.
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+  # Toujours vérifier la dernière version (sinon une mise à jour met une semaine à arriver sur les téléphones)
+  Header set Cache-Control "no-cache, must-revalidate"
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive Off
+</IfModule>

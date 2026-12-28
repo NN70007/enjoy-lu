@@ -276,7 +276,30 @@ window.ECRANS_PLUS = {
 "Toutes les étapes seront marquées comme non écoutées et l'introduction sera relancée.": "Alle Stationen werden als nicht angehört markiert und die Einführung startet erneut.",
 "Oui, recommencer": "Ja, von vorn beginnen",
 "Visite remise à zéro": "Tour zurückgesetzt",
-"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Lassen Sie diese Seite geöffnet und den Bildschirm an: Ein gesperrtes Telefon übermittelt die Position nicht mehr. Wenn eine Beschreibung nicht startet, tippen Sie auf „Anhören“. Für eine natürlichere Stimme auf dem iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch, dann eine Stimme „erweitert“ oder „Premium“ laden."
+"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Lassen Sie diese Seite geöffnet und den Bildschirm an: Ein gesperrtes Telefon übermittelt die Position nicht mehr. Wenn eine Beschreibung nicht startet, tippen Sie auf „Anhören“. Für eine natürlichere Stimme auf dem iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch, dann eine Stimme „erweitert“ oder „Premium“ laden.",
+"Ma page publique": "Meine öffentliche Seite",
+"Elle montre votre nom, votre photo, votre présentation et vos tours publiés. Chaque tour reste protégé par son code.": "Sie zeigt Ihren Namen, Ihr Foto, Ihre Vorstellung und Ihre veröffentlichten Touren. Jede Tour bleibt durch ihren Code geschützt.",
+"Choisir ma photo": "Mein Foto wählen",
+"Changer ma photo": "Mein Foto ändern",
+"Retirer ma photo": "Mein Foto entfernen",
+"Présentation": "Vorstellung",
+"Présentez-vous en quelques lignes : qui vous êtes, ce que vous aimez faire découvrir.": "Stellen Sie sich in ein paar Zeilen vor: wer Sie sind und was Sie gern zeigen.",
+"Afficher ma page publique": "Meine öffentliche Seite anzeigen",
+"Copier le lien de ma page": "Link zu meiner Seite kopieren",
+"Voir ma page": "Meine Seite ansehen",
+"Présentation enregistrée.": "Vorstellung gespeichert.",
+"Votre page est en ligne.": "Ihre Seite ist online.",
+"Votre page n'est plus affichée.": "Ihre Seite wird nicht mehr angezeigt.",
+"Envoi de la photo…": "Foto wird gesendet…",
+"Photo enregistrée.": "Foto gespeichert.",
+"Photo retirée.": "Foto entfernt.",
+"Indiquez d'abord votre nom.": "Geben Sie zuerst Ihren Namen an.",
+"Cette page n'existe pas ou n'est plus affichée.": "Diese Seite existiert nicht oder wird nicht mehr angezeigt.",
+"Page introuvable": "Seite nicht gefunden",
+"Guide": "Guide",
+"Ouvrir la visite": "Tour öffnen",
+"Un code remis par le guide est demandé à l'ouverture.": "Zum Öffnen wird ein Code vom Guide benötigt.",
+"Aucun tour en ligne pour l'instant.": "Noch keine Tour online."
 },
 "P": {
 "^(\\d+) arrêts?$": "$1 {1|Station|Stationen}",
@@ -328,7 +351,8 @@ window.ECRANS_PLUS = {
 "^Aucun lieu répertorié sur Wikipédia à moins de (\\d+) m\\.$": "Kein Ort in Wikipedia im Umkreis von $1 m.",
 "^Dans la direction visée \\(jusqu'à (\\d+) m\\) : le plus dans l'axe en premier\\.$": "In der angepeilten Richtung (bis $1 m): das am genauesten Angepeilte zuerst.",
 "^(\\d+) lieux? à moins de (\\d+) m, du plus proche au plus loin\\.$": "$1 {1|Ort|Orte} im Umkreis von $2 m, vom nächsten zum fernsten.",
-"^Selon Wikipédia\\. ([\\s\\S]+)$": "Laut Wikipedia. $1"
+"^Selon Wikipédia\\. ([\\s\\S]+)$": "Laut Wikipedia. $1",
+"^Photo de (.+)$": "Foto von $1"
 }
 },
 "es": {
@@ -607,7 +631,30 @@ window.ECRANS_PLUS = {
 "Toutes les étapes seront marquées comme non écoutées et l'introduction sera relancée.": "Todas las paradas se marcarán como no escuchadas y la introducción volverá a sonar.",
 "Oui, recommencer": "Sí, reiniciar",
 "Visite remise à zéro": "Visita reiniciada",
-"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Mantenga esta página abierta y la pantalla encendida durante el paseo: el teléfono deja de transmitir la posición cuando está bloqueado. Si una descripción no se activa, pulse «Escuchar». Para una voz más natural en iPhone: Ajustes › Accesibilidad › Contenido leído › Voces › Español, y descargue una voz «mejorada» o «premium»."
+"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Mantenga esta página abierta y la pantalla encendida durante el paseo: el teléfono deja de transmitir la posición cuando está bloqueado. Si una descripción no se activa, pulse «Escuchar». Para una voz más natural en iPhone: Ajustes › Accesibilidad › Contenido leído › Voces › Español, y descargue una voz «mejorada» o «premium».",
+"Ma page publique": "Mi página pública",
+"Elle montre votre nom, votre photo, votre présentation et vos tours publiés. Chaque tour reste protégé par son code.": "Muestra su nombre, su foto, su presentación y sus tours publicados. Cada tour sigue protegido por su código.",
+"Choisir ma photo": "Elegir mi foto",
+"Changer ma photo": "Cambiar mi foto",
+"Retirer ma photo": "Quitar mi foto",
+"Présentation": "Presentación",
+"Présentez-vous en quelques lignes : qui vous êtes, ce que vous aimez faire découvrir.": "Preséntese en unas líneas: quién es y qué le gusta dar a conocer.",
+"Afficher ma page publique": "Mostrar mi página pública",
+"Copier le lien de ma page": "Copiar el enlace de mi página",
+"Voir ma page": "Ver mi página",
+"Présentation enregistrée.": "Presentación guardada.",
+"Votre page est en ligne.": "Su página está en línea.",
+"Votre page n'est plus affichée.": "Su página ya no se muestra.",
+"Envoi de la photo…": "Enviando la foto…",
+"Photo enregistrée.": "Foto guardada.",
+"Photo retirée.": "Foto quitada.",
+"Indiquez d'abord votre nom.": "Indique primero su nombre.",
+"Cette page n'existe pas ou n'est plus affichée.": "Esta página no existe o ya no se muestra.",
+"Page introuvable": "Página no encontrada",
+"Guide": "Guía",
+"Ouvrir la visite": "Abrir la visita",
+"Un code remis par le guide est demandé à l'ouverture.": "Para abrir se pide un código entregado por el guía.",
+"Aucun tour en ligne pour l'instant.": "Todavía no hay tours en línea."
 },
 "P": {
 "^(\\d+) arrêts?$": "$1 {1|parada|paradas}",
@@ -659,7 +706,8 @@ window.ECRANS_PLUS = {
 "^Aucun lieu répertorié sur Wikipédia à moins de (\\d+) m\\.$": "Ningún lugar registrado en Wikipedia a menos de $1 m.",
 "^Dans la direction visée \\(jusqu'à (\\d+) m\\) : le plus dans l'axe en premier\\.$": "En la dirección apuntada (hasta $1 m): primero lo más alineado.",
 "^(\\d+) lieux? à moins de (\\d+) m, du plus proche au plus loin\\.$": "$1 {1|lugar|lugares} a menos de $2 m, del más cercano al más lejano.",
-"^Selon Wikipédia\\. ([\\s\\S]+)$": "Según Wikipedia. $1"
+"^Selon Wikipédia\\. ([\\s\\S]+)$": "Según Wikipedia. $1",
+"^Photo de (.+)$": "Foto de $1"
 }
 },
 "it": {
@@ -938,7 +986,30 @@ window.ECRANS_PLUS = {
 "Toutes les étapes seront marquées comme non écoutées et l'introduction sera relancée.": "Tutte le tappe saranno segnate come non ascoltate e l'introduzione ripartirà.",
 "Oui, recommencer": "Sì, ricomincia",
 "Visite remise à zéro": "Visita azzerata",
-"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Tieni aperta questa pagina e lo schermo acceso durante la passeggiata: il telefono non trasmette più la posizione quando è bloccato. Se una descrizione non parte, premi «Ascolta». Per una voce più naturale su iPhone: Impostazioni › Accessibilità › Contenuto letto ad alta voce › Voci › Italiano, poi scarica una voce «migliorata» o «premium»."
+"Gardez cette page ouverte et l'écran allumé pendant la balade : le téléphone ne transmet plus la position quand il est verrouillé. Si une description ne se déclenche pas, appuyez sur « Écouter ». Pour une voix plus naturelle sur iPhone : Réglages › Accessibilité › Contenu énoncé › Voix › Français, puis téléchargez une voix « améliorée » ou « premium ».": "Tieni aperta questa pagina e lo schermo acceso durante la passeggiata: il telefono non trasmette più la posizione quando è bloccato. Se una descrizione non parte, premi «Ascolta». Per una voce più naturale su iPhone: Impostazioni › Accessibilità › Contenuto letto ad alta voce › Voci › Italiano, poi scarica una voce «migliorata» o «premium».",
+"Ma page publique": "La mia pagina pubblica",
+"Elle montre votre nom, votre photo, votre présentation et vos tours publiés. Chaque tour reste protégé par son code.": "Mostra il tuo nome, la tua foto, la tua presentazione e i tuoi tour pubblicati. Ogni tour resta protetto dal suo codice.",
+"Choisir ma photo": "Scegli la mia foto",
+"Changer ma photo": "Cambia la mia foto",
+"Retirer ma photo": "Rimuovi la mia foto",
+"Présentation": "Presentazione",
+"Présentez-vous en quelques lignes : qui vous êtes, ce que vous aimez faire découvrir.": "Presentati in poche righe: chi sei e cosa ami far scoprire.",
+"Afficher ma page publique": "Mostra la mia pagina pubblica",
+"Copier le lien de ma page": "Copia il link della mia pagina",
+"Voir ma page": "Vedi la mia pagina",
+"Présentation enregistrée.": "Presentazione salvata.",
+"Votre page est en ligne.": "La tua pagina è online.",
+"Votre page n'est plus affichée.": "La tua pagina non è più visibile.",
+"Envoi de la photo…": "Invio della foto…",
+"Photo enregistrée.": "Foto salvata.",
+"Photo retirée.": "Foto rimossa.",
+"Indiquez d'abord votre nom.": "Indica prima il tuo nome.",
+"Cette page n'existe pas ou n'est plus affichée.": "Questa pagina non esiste o non è più visibile.",
+"Page introuvable": "Pagina non trovata",
+"Guide": "Guida",
+"Ouvrir la visite": "Apri la visita",
+"Un code remis par le guide est demandé à l'ouverture.": "All'apertura viene chiesto un codice fornito dalla guida.",
+"Aucun tour en ligne pour l'instant.": "Ancora nessun tour online."
 },
 "P": {
 "^(\\d+) arrêts?$": "$1 {1|tappa|tappe}",
@@ -990,7 +1061,8 @@ window.ECRANS_PLUS = {
 "^Aucun lieu répertorié sur Wikipédia à moins de (\\d+) m\\.$": "Nessun luogo su Wikipedia a meno di $1 m.",
 "^Dans la direction visée \\(jusqu'à (\\d+) m\\) : le plus dans l'axe en premier\\.$": "Nella direzione puntata (fino a $1 m): prima il più allineato.",
 "^(\\d+) lieux? à moins de (\\d+) m, du plus proche au plus loin\\.$": "$1 {1|luogo|luoghi} a meno di $2 m, dal più vicino al più lontano.",
-"^Selon Wikipédia\\. ([\\s\\S]+)$": "Secondo Wikipedia. $1"
+"^Selon Wikipédia\\. ([\\s\\S]+)$": "Secondo Wikipedia. $1",
+"^Photo de (.+)$": "Foto di $1"
 }
 }
 };

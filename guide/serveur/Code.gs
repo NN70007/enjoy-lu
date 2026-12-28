@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.5';
+var VERSION = '2026-12-27.6';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -12,7 +12,7 @@ var CONFIG = {
   ESSAI_VOIX_MAX: 300, ESSAIS_VOIX_HEURE: 20, VOIX_MORCEAU: 1800
 };
 var FEUILLES = {
-  Guides: ['email', 'nom', 'cree', 'offre'],
+  Guides: ['email', 'nom', 'cree', 'offre', 'page', 'bio', 'photo', 'visible'],
   Connexions: ['email', 'hash', 'expire', 'essais', 'cree'],
   Sessions: ['jeton', 'email', 'expire'],
   Tours: ['id', 'email', 'titre', 'publie', 'maj', 'j1', 'j2', 'j3', 'j4', 'j5', 'j6', 'j7', 'j8'],
@@ -70,7 +70,9 @@ function supprimer_(nom, lignes) {   /* de bas en haut pour garder les numéros 
   var s = feuille_(nom);
   lignes.map(function (o) { return o._l; }).sort(function (a, b) { return b - a; }).forEach(function (l) { s.deleteRow(l); });
 }
-function installer() { Object.keys(FEUILLES).forEach(feuille_); return 'Feuilles prêtes : ' + Object.keys(FEUILLES).join(', '); }
+function installer() {   /* crée les onglets manquants et remet les titres de colonnes à jour (les données ne bougent pas) */
+  Object.keys(FEUILLES).forEach(function (n) { feuille_(n).getRange(1, 1, 1, FEUILLES[n].length).setValues([FEUILLES[n]]); });
+  return 'Feuilles prêtes : ' + Object.keys(FEUILLES).join(', '); }
 
 /* ---------- outils ---------- */
 function maintenant_() { return Date.now(); }
@@ -132,7 +134,7 @@ function connexionVerifier_(req) {
   ajouter_('Sessions', { jeton: hash_(jeton), email: email, expire: t + CONFIG.SESSION_JOURS * 86400000 });
   return { jeton: jeton, guide: guidePublic_(g) };
 }
-function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit'), admin: estAdmin_(g) }; }
+function guidePublic_(g) { return { email: String(g.email), nom: String(g.nom || ''), offre: String(g.offre || 'gratuit'), admin: estAdmin_(g), page: String(g.page || ''), bio: String(g.bio || ''), photo: String(g.photo || ''), visible: !!g.visible }; }
 function session_(req) {
   var h = hash_(String(req.jeton || '')), t = maintenant_();
   var s = lire_('Sessions').filter(function (x) { return String(x.jeton) === h; })[0];
@@ -150,6 +152,67 @@ function profil_(req) {
   var g = session_(req);
   if (req.nom !== undefined) { g.nom = cellule_(req.nom, 80); ecrire_('Guides', g); }
   return { guide: guidePublic_(g) };
+}
+
+/* ---------- page publique du guide ----------
+   Adresse courte tirée du nom (« claire-exemple »), créée quand le guide affiche sa page pour la première fois, puis fixe.
+   La page ne montre que le nom, la photo, la présentation et les tours publiés ; chaque tour reste protégé par son code. */
+function adressePage_(nom) {
+  var b = String(nom).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'guide';
+  var pris = lire_('Guides').map(function (x) { return String(x.page); }), a = b, n = 1;
+  while (pris.indexOf(a) >= 0) { n++; a = b + '-' + n; }
+  return a;
+}
+function pageEnregistrer_(req) {
+  var g = session_(req);
+  if (req.bio !== undefined) g.bio = cellule_(req.bio, 600);
+  if (req.visible !== undefined) {
+    if (req.visible && !String(g.nom || '').trim()) throw err_('nom', 'Indiquez d\'abord votre nom.');
+    g.visible = req.visible ? 1 : '';
+    if (req.visible && !g.page) g.page = adressePage_(g.nom);
+  }
+  ecrire_('Guides', g);
+  return { guide: guidePublic_(g) };
+}
+function retirerPortrait_(g) {
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(g.photo) && String(x.email) === String(g.email) && String(x.type) === 'portrait'; });
+  m.forEach(function (x) { try { DriveApp.getFileById(String(x.fichier)).setTrashed(true); } catch (e) {} });
+  supprimer_('Medias', m); g.photo = '';
+}
+function pagePhoto_(req) {
+  var g = session_(req), octets;
+  if (req.image === '') { retirerPortrait_(g); ecrire_('Guides', g); return { guide: guidePublic_(g) }; }
+  try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
+  if (octets.length < 100 || octets[0] !== -1 || octets[1] !== -40 || octets[2] !== -1) throw err_('photo', 'Cette image n\'est pas une photo JPEG valide.');
+  if (octets.length > CONFIG.PHOTO_MAX_OCTETS) throw err_('photo', 'Cette photo est trop lourde.');
+  retirerPortrait_(g);
+  var tous = lire_('Medias'), id;
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(octets, 'image/jpeg', 'guide-' + id + '.jpg'));
+  ajouter_('Medias', { id: id, tour: '', email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId(), type: 'portrait', mime: 'image/jpeg' });
+  g.photo = id; ecrire_('Guides', g);
+  return { guide: guidePublic_(g) };
+}
+function guideAffiche_(page) {
+  var p = String(page || '');
+  var g = /^[a-z0-9-]{1,50}$/.test(p) ? lire_('Guides').filter(function (x) { return String(x.page) === p && x.visible; })[0] : null;
+  if (!g) throw err_('introuvable', 'Cette page n\'existe pas ou n\'est plus affichée.');
+  return g;
+}
+function guidePage_(req) {
+  var g = guideAffiche_(req.page);
+  var tours = lire_('Tours').filter(function (t) { return String(t.email) === String(g.email) && t.publie; }).map(function (t) {
+    var c = contenu_(t);
+    return { id: String(t.id), titre: String(t.titre), ville: c.ville || '', arrets: (c.arrets || []).length, mode: c.mode || 'pied', langues: [c.langue || 'fr'].concat(languesPretes_(c)), maj: Number(t.maj) };
+  });
+  tours.sort(function (a, b) { return b.maj - a.maj; });
+  return { nom: String(g.nom || ''), bio: String(g.bio || ''), photo: !!g.photo, tours: tours };
+}
+function guidePhoto_(req) {
+  var g = guideAffiche_(req.page);
+  var m = lire_('Medias').filter(function (x) { return String(x.id) === String(g.photo) && String(x.email) === String(g.email) && String(x.type) === 'portrait'; })[0];
+  if (!g.photo || !m) throw err_('introuvable', 'Photo introuvable.');
+  return { mime: 'image/jpeg', image: Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes()) };
 }
 
 /* ---------- tours ---------- */
@@ -602,7 +665,7 @@ function adminVoixTester_(req) {
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
 }
 
-var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true };
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
@@ -610,6 +673,7 @@ var ACTIONS = {
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
   tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
   photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
+  page_enregistrer: pageEnregistrer_, page_photo: pagePhoto_, guide_page: guidePage_, guide_photo: guidePhoto_,
   son_ajouter: sonAjouter_, son_supprimer: photoSupprimer_, son_lire: photoLire_,
   admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
 };
