@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-28.3';
+var VERSION = '2026-12-28.4';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -502,11 +502,15 @@ function admin_(req) { var g = session_(req); if (!estAdmin_(g)) throw err_('int
 /* ---------- intelligence artificielle : Claude (Anthropic) ----------
    Servira à « Demander à l'IA » et à la traduction automatique (pas encore codées).
    La clé n'existe que dans les propriétés du script (CLE_CLAUDE) : jamais dans le code, la feuille, les journaux ni les réponses.
-   Le modèle se change dans l'administration (réglage ia_modele) ; modeleDefaut est le seul endroit où un nom de modèle est écrit. */
-var IA = { nom: 'Claude (Anthropic)', propriete: 'CLE_CLAUDE', modeleDefaut: 'claude-haiku-5-5', version: '2026-10-21', url: 'https://api.anthropic.com/v1/messages' };
+   Une seule clé, deux modèles : un modèle fort pour créer ou compléter un tour, un modèle léger pour traduire.
+   Ils se changent dans l'administration (réglages ia_modele_creation et ia_modele_traduction) ; IA.modeles est le seul endroit où un nom de modèle est écrit. */
+var IA = { nom: 'Claude (Anthropic)', propriete: 'CLE_CLAUDE', modeles: { creation: 'claude-sonnet-5-6', traduction: 'claude-haiku-5-5' }, version: '2026-10-21', url: 'https://api.anthropic.com/v1/messages' };
 function iaPublic_() {
-  return { nom: IA.nom, propriete: IA.propriete, pret: !!PropertiesService.getScriptProperties().getProperty(IA.propriete), modele: reglage_('ia_modele') };
+  return { nom: IA.nom, propriete: IA.propriete, pret: !!PropertiesService.getScriptProperties().getProperty(IA.propriete), modeles: iaModeles_() };
 }
+/* Modèle à employer selon l'usage : 'creation' (créer ou compléter un tour) ou 'traduction'. */
+function iaModele_(usage) { return reglage_('ia_modele_' + usage); }
+function iaModeles_() { return { creation: iaModele_('creation'), traduction: iaModele_('traduction') }; }
 /* Appel à Claude : renvoie seulement le code HTTP et, s'il y en a un, le code d'erreur détaillé (jamais le texte de la réponse). */
 function iaAppeler_(cle, chemin, corps) {
   var r;
@@ -519,22 +523,23 @@ function iaAppeler_(cle, chemin, corps) {
   return { code: code, detail: detail };
 }
 /* Vérification de la clé, au moindre coût :
-   1) comptage de jetons (gratuit) : la clé est-elle acceptée, le modèle existe-t-il ?
-   2) une réponse d'un seul jeton (une fraction de centime) : reste-t-il du crédit, le plafond est-il atteint ? */
+   1) comptage de jetons (gratuit) avec chacun des deux modèles : la clé est-elle acceptée, les modèles existent-ils ?
+   2) une réponse d'un seul jeton avec le modèle léger (une fraction de centime) : reste-t-il du crédit, le plafond est-il atteint ? */
 function adminIaVerifier_(req) {
   admin_(req);
-  var cle = PropertiesService.getScriptProperties().getProperty(IA.propriete), modele = reglage_('ia_modele');
+  var cle = PropertiesService.getScriptProperties().getProperty(IA.propriete), m = iaModeles_();
   if (!cle) throw err_('cle', 'Clé manquante : ajoutez ' + IA.propriete + ' dans les propriétés du script.');
   var cache = CacheService.getScriptCache(), n = Number(cache.get('essais-ia') || 0);
   if (n >= 20) throw err_('trop', 'Trop de vérifications. Réessayez dans une heure.');
   cache.put('essais-ia', String(n + 1), 3600);
-  var corps = { model: modele, messages: [{ role: 'user', content: 'ok' }] };
-  var a = iaAppeler_(cle, '/count_tokens', corps);
-  if (a.code !== 200) throw iaErreur_(a, modele, true);
-  corps.max_tokens = 1;
-  var b = iaAppeler_(cle, '', corps);
-  if (b.code !== 200) throw iaErreur_(b, modele, false);
-  return { nom: IA.nom, modele: modele };
+  var liste = m.creation === m.traduction ? [m.traduction] : [m.creation, m.traduction];
+  liste.forEach(function (modele) {
+    var a = iaAppeler_(cle, '/count_tokens', { model: modele, messages: [{ role: 'user', content: 'ok' }] });
+    if (a.code !== 200) throw iaErreur_(a, modele, true);
+  });
+  var b = iaAppeler_(cle, '', { model: m.traduction, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] });
+  if (b.code !== 200) throw iaErreur_(b, m.traduction, false);
+  return { nom: IA.nom, modeles: m };
 }
 function iaErreur_(r, modele, gratuit) {
   var c = r.code;
@@ -550,10 +555,12 @@ function iaErreur_(r, modele, gratuit) {
   return err_('ia', 'Claude a refusé la demande (code ' + c + ').');
 }
 
+function modeleValide_(v) { return /^claude-[a-z0-9][a-z0-9.-]{2,60}$/.test(v); }
 var REGLAGES = {
   voix_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || VOIX.hasOwnProperty(v); } },
   paiement_fournisseur: { defaut: 'aucun', valide: function (v) { return v === 'aucun' || PAIEMENTS.hasOwnProperty(v); } },
-  ia_modele: { defaut: IA.modeleDefaut, valide: function (v) { return /^claude-[a-z0-9][a-z0-9.-]{2,60}$/.test(v); } }
+  ia_modele_creation: { defaut: IA.modeles.creation, valide: modeleValide_ },
+  ia_modele_traduction: { defaut: IA.modeles.traduction, valide: modeleValide_ }
 };
 function reglage_(cle) {
   var l = lire_('Reglages').filter(function (x) { return String(x.cle) === cle; })[0], v = l ? String(l.valeur) : '';
@@ -691,11 +698,12 @@ function adminReglagesEnregistrer_(req) {
     if (id !== 'aucun') { pr = proprietesPaiement_(PAIEMENTS[id]); if (pr.manque.length) throw err_('cle', 'Ajoutez d\'abord la clé dans les propriétés du script : ' + pr.manque.join(', ') + '.'); }
     reglageEcrire_('paiement_fournisseur', id, g);
   }
-  if (req.ia_modele !== undefined) {
-    id = String(req.ia_modele).trim();
-    if (!REGLAGES.ia_modele.valide(id)) throw err_('ia', 'Nom de modèle non valide. Exemple : ' + IA.modeleDefaut + '.');
-    reglageEcrire_('ia_modele', id, g);
-  }
+  ['creation', 'traduction'].forEach(function (u) {
+    if (req['ia_modele_' + u] === undefined) return;
+    var v = String(req['ia_modele_' + u]).trim();
+    if (!modeleValide_(v)) throw err_('ia', 'Nom de modèle non valide. Exemple : ' + IA.modeles[u] + '.');
+  });
+  ['creation', 'traduction'].forEach(function (u) { if (req['ia_modele_' + u] !== undefined) reglageEcrire_('ia_modele_' + u, String(req['ia_modele_' + u]).trim(), g); });
   return adminReglagesLire_(req);
 }
 /* Vérifie qu'un prestataire accepte la clé installée (aucun paiement n'est créé) */
