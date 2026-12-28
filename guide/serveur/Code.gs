@@ -1,6 +1,6 @@
 /* Audioguides pour guides — serveur Apps Script (pilote, sans paiement)
    Base : la feuille Google à laquelle ce script est attaché. Aucune donnée n'est lue sans passer par ce script. */
-var VERSION = '2026-12-27.6';
+var VERSION = '2026-12-28.2';
 var CONFIG = {
   SESSION_JOURS: 30, CODE_MINUTES: 10, ESSAIS_CODE: 5,
   TOURS_PUBLIES_GRATUIT: 1, PLACES_GRATUITES_MOIS: 5,
@@ -203,8 +203,9 @@ function guidePage_(req) {
   var g = guideAffiche_(req.page);
   var tours = lire_('Tours').filter(function (t) { return String(t.email) === String(g.email) && t.publie; }).map(function (t) {
     var c = contenu_(t);
-    return { id: String(t.id), titre: String(t.titre), ville: c.ville || '', arrets: (c.arrets || []).length, mode: c.mode || 'pied', langues: [c.langue || 'fr'].concat(languesPretes_(c)), maj: Number(t.maj) };
+    return { id: String(t.id), titre: String(t.titre), ville: c.ville || '', arrets: (c.arrets || []).length, mode: c.mode || 'pied', langues: [c.langue || 'fr'].concat(languesPretes_(c)), maj: Number(t.maj), forme: forme_(c) };
   });
+  var cv = couvertures_(); tours.forEach(function (x) { x.couverture = !!cv[x.id]; });
   tours.sort(function (a, b) { return b.maj - a.maj; });
   return { nom: String(g.nom || ''), bio: String(g.bio || ''), photo: !!g.photo, tours: tours };
 }
@@ -289,7 +290,7 @@ function nettoyerTour_(src) {
 }
 function resume_(t) {
   var c = contenu_(t);
-  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr', langues: c.langues || [] };
+  return { id: String(t.id), titre: String(t.titre), publie: !!t.publie, maj: Number(t.maj), arrets: (c.arrets || []).length, mode: c.mode || 'pied', langue: c.langue || 'fr', langues: c.langues || [], forme: forme_(c) };
 }
 function monTour_(g, id) {
   var t = lire_('Tours').filter(function (x) { return String(x.id) === String(id) && String(x.email) === String(g.email); })[0];
@@ -299,10 +300,11 @@ function monTour_(g, id) {
 function toursLister_(req) {
   var g = session_(req);
   var tours = lire_('Tours').filter(function (x) { return String(x.email) === String(g.email); }).map(resume_);
+  var cv = couvertures_(); tours.forEach(function (x) { x.couverture = !!cv[x.id]; });
   tours.sort(function (a, b) { return b.maj - a.maj; });
   return { guide: guidePublic_(g), tours: tours, quota: quota_(g), options: { voixPro: reglage_('voix_fournisseur') !== 'aucun', vente: reglage_('paiement_fournisseur') !== 'aucun' } };
 }
-function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c, photos: comptePhotos_(t.id) }; }
+function tourLire_(req) { var g = session_(req), t = monTour_(g, req.id); var c = contenu_(t); c.id = String(t.id); c.publie = !!t.publie; return { tour: c, photos: comptePhotos_(t.id), couverture: !!couvertures_()[String(t.id)] }; }
 function tourEnregistrer_(req) {
   var g = session_(req), src = req.tour || {}, c = nettoyerTour_(src), t = maintenant_(), publie = !!src.publie, ligne;
   var tous = lire_('Tours');
@@ -398,7 +400,7 @@ function nomGuide_(email) {
 }
 function tourInfo_(req) {
   var t = tourPublie_(req.tour), c = contenu_(t);
-  return { titre: c.titre, ville: c.ville, langue: c.langue, langues: [c.langue].concat(languesPretes_(c)), mode: c.mode, guide: nomGuide_(t.email), arrets: (c.arrets || []).map(function (a) { return a.nom; }) };
+  return { titre: c.titre, ville: c.ville, langue: c.langue, langues: [c.langue].concat(languesPretes_(c)), mode: c.mode, guide: nomGuide_(t.email), arrets: (c.arrets || []).map(function (a) { return a.nom; }), couverture: !!couvertures_()[String(t.id)] };
 }
 function tourOuvrir_(req) {
   var id = String(req.tour || ''), code = normaliserCode_(req.code), appareil = texte_(req.appareil, 64), t = maintenant_();
@@ -434,7 +436,7 @@ function dossierMedias_() {
   p.setProperty('DOSSIER_MEDIAS', d.getId());
   return d;
 }
-function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour) && String(m.type) !== 'son'; }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
+function comptePhotos_(tour) { return { prises: lire_('Medias').filter(function (m) { return String(m.tour) === String(tour) && String(m.type) !== 'son' && String(m.type) !== 'couverture'; }).length, limite: CONFIG.PHOTOS_PAR_TOUR }; }
 function photoAjouter_(req) {
   var g = session_(req), tr = monTour_(g, req.tour), octets;
   try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
@@ -665,7 +667,50 @@ function adminVoixTester_(req) {
   return synthese_(String(req.fournisseur || ''), texte, String(req.langue || 'fr'));
 }
 
-var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true };
+/* Forme du parcours pour le croquis des cartes : points ramenés dans un carré 0..100, sans aucune coordonnée réelle. */
+function forme_(c) {
+  var ar = (c.arrets || []).map(function (a) { return [Number(a.lat), Number(a.lon)]; });
+  var tr = (c.trace || []).length > 1 ? c.trace : ar;
+  if (!ar.length && !tr.length) return null;
+  var pas = Math.max(1, Math.ceil(tr.length / 60)), li = [];
+  for (var i = 0; i < tr.length; i += pas) li.push(tr[i]);
+  if (tr.length && li[li.length - 1] !== tr[tr.length - 1]) li.push(tr[tr.length - 1]);
+  var tous = li.concat(ar), k = Math.cos(tous[0][0] * Math.PI / 180);
+  var xs = tous.map(function (p) { return p[1] * k; }), ys = tous.map(function (p) { return -p[0]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  var e = Math.max(x1 - x0, y1 - y0, 1e-6), dx = (e - (x1 - x0)) / 2, dy = (e - (y1 - y0)) / 2;
+  function plat(l) { var r = []; l.forEach(function (p) { r.push(Math.round((p[1] * k - x0 + dx) / e * 100), Math.round((-p[0] - y0 + dy) / e * 100)); }); return r; }
+  return { l: plat(li), a: plat(ar) };
+}
+
+/* Photo de couverture d'un tour : une seule par tour, visible de tous dès que le tour est publié (elle sert de vitrine). */
+function couvertures_() { var r = {}; lire_('Medias').forEach(function (m) { if (String(m.type) === 'couverture') r[String(m.tour)] = m; }); return r; }
+function retirerCouverture_(tour) {
+  var l = lire_('Medias').filter(function (m) { return String(m.type) === 'couverture' && String(m.tour) === String(tour); });
+  l.forEach(function (m) { try { DriveApp.getFileById(String(m.fichier)).setTrashed(true); } catch (e) {} });
+  if (l.length) supprimer_('Medias', l);
+}
+function couvertureEnregistrer_(req) {
+  var g = session_(req), tr = monTour_(g, req.tour), octets;
+  if (req.image === '') { retirerCouverture_(tr.id); return { couverture: false }; }
+  try { octets = Utilities.base64Decode(String(req.image || '')); } catch (e) { octets = []; }
+  if (octets.length < 100 || octets[0] !== -1 || octets[1] !== -40 || octets[2] !== -1) throw err_('photo', 'Cette image n\'est pas une photo JPEG valide.');
+  if (octets.length > CONFIG.PHOTO_MAX_OCTETS) throw err_('photo', 'Cette photo est trop lourde.');
+  retirerCouverture_(tr.id);
+  var tous = lire_('Medias'), id;
+  do { id = hasard_(12, 'abcdefghjkmnpqrstuvwxyz23456789'); } while (tous.some(function (m) { return String(m.id) === id; }));
+  var f = dossierMedias_().createFile(Utilities.newBlob(octets, 'image/jpeg', tr.id + '-couverture-' + id + '.jpg'));
+  ajouter_('Medias', { id: id, tour: tr.id, email: g.email, taille: octets.length, cree: maintenant_(), fichier: f.getId(), type: 'couverture', mime: 'image/jpeg' });
+  return { couverture: true };
+}
+function couvertureLire_(req) {
+  var tr = req.jeton ? monTour_(session_(req), req.tour) : tourPublie_(req.tour);
+  var m = couvertures_()[String(tr.id)];
+  if (!m) throw err_('introuvable', 'Photo introuvable.');
+  return { mime: 'image/jpeg', image: Utilities.base64Encode(DriveApp.getFileById(String(m.fichier)).getBlob().getBytes()) };
+}
+
+var SANS_VERROU = { admin_voix_tester: true, admin_paiement_verifier: true, photo_lire: true, son_lire: true, guide_page: true, guide_photo: true, couverture_lire: true };
 var ACTIONS = {
   version: function () { return { version: VERSION }; },
   connexion_demander: connexionDemander_, connexion_verifier: connexionVerifier_, deconnexion: deconnexion_, profil: profil_,
@@ -673,7 +718,7 @@ var ACTIONS = {
   codes_lister: codesLister_, code_creer: codeCreer_, code_annuler: codeAnnuler_,
   tour_info: tourInfo_, tour_ouvrir: tourOuvrir_, tour_apercu: tourApercu_,
   photo_ajouter: photoAjouter_, photo_supprimer: photoSupprimer_, photo_lire: photoLire_,
-  page_enregistrer: pageEnregistrer_, page_photo: pagePhoto_, guide_page: guidePage_, guide_photo: guidePhoto_,
+  page_enregistrer: pageEnregistrer_, page_photo: pagePhoto_, guide_page: guidePage_, guide_photo: guidePhoto_, couverture_enregistrer: couvertureEnregistrer_, couverture_lire: couvertureLire_,
   son_ajouter: sonAjouter_, son_supprimer: photoSupprimer_, son_lire: photoLire_,
   admin_reglages_lire: adminReglagesLire_, admin_reglages_enregistrer: adminReglagesEnregistrer_, admin_voix_tester: adminVoixTester_, admin_paiement_verifier: adminPaiementVerifier_
 };

@@ -254,6 +254,21 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('photo_lire', { jeton: a, id: p2 }).ok && s.appel('photo_lire', { jeton: b, id: p2 }).erreur === 'introuvable', 'le guide relit son portrait dans son espace');
   const code = s.appel('code_creer', { jeton: a, tour: pub }).code.code; s.appel('tour_ouvrir', { tour: pub, code, appareil: 'tel-00000001' });
   ok(s.appel('photo_lire', { tour: pub, code, appareil: 'tel-00000001', id: p2 }).erreur === 'introuvable', 'le portrait n\'est pas servi comme photo de tour');
+  // photo de couverture d'un tour
+  const nMed = s.feuilles.Medias._lignes.length, qAvant = s.appel('tour_lire', { jeton: a, id: pub }).photos.prises;
+  ok(s.appel('couverture_lire', { tour: pub }).erreur === 'introuvable' && s.appel('guide_page', { page: 'claire-exemple-muller' }).tours[0].couverture === false, 'sans couverture : rien à lire, drapeau faux');
+  ok(s.appel('couverture_enregistrer', { jeton: b, tour: pub, image: jpeg(3000) }).ok === false && s.appel('couverture_enregistrer', { tour: pub, image: jpeg(3000) }).erreur === 'session', 'couverture : réservée au guide du tour');
+  ok(s.appel('couverture_enregistrer', { jeton: a, tour: pub, image: Buffer.from('<svg onload=alert(1)>'.repeat(20)).toString('base64') }).erreur === 'photo', 'couverture : seule une photo JPEG passe');
+  ok(s.appel('couverture_enregistrer', { jeton: a, tour: pub, image: jpeg(3000) }).couverture === true && Buffer.from(s.appel('couverture_lire', { tour: pub }).image, 'base64').length === 3004, 'couverture déposée, lisible sans connexion pour un tour publié');
+  ok(s.appel('guide_page', { page: 'claire-exemple-muller' }).tours[0].couverture === true && s.appel('tours_lister', { jeton: a }).tours.filter((t) => t.id === pub)[0].couverture === true && s.appel('tour_info', { tour: pub }).couverture === true && s.appel('tour_lire', { jeton: a, id: pub }).couverture === true, 'drapeau de couverture dans les listes');
+  ok(s.appel('tour_lire', { jeton: a, id: pub }).photos.prises === qAvant, 'la couverture ne compte pas dans les photos du tour');
+  s.appel('couverture_enregistrer', { jeton: a, tour: pub, image: jpeg(3500) });
+  ok(s.feuilles.Medias._lignes.length === nMed + 1 && Buffer.from(s.appel('couverture_lire', { tour: pub }).image, 'base64').length === 3504, 'nouvelle couverture : elle remplace l\'ancienne');
+  const brouillon = s.appel('tour_enregistrer', { jeton: a, tour: tourExemple({ titre: 'Pas encore public' }) }).id;
+  s.appel('couverture_enregistrer', { jeton: a, tour: brouillon, image: jpeg(2000) });
+  ok(s.appel('couverture_lire', { tour: brouillon }).erreur === 'introuvable' && s.appel('couverture_lire', { jeton: a, tour: brouillon }).ok && s.appel('couverture_lire', { jeton: b, tour: brouillon }).ok === false, 'couverture d\'un brouillon : visible du seul guide');
+  s.appel('tour_supprimer', { jeton: a, id: brouillon });
+  ok(s.appel('couverture_enregistrer', { jeton: a, tour: pub, image: '' }).couverture === false && s.appel('couverture_lire', { tour: pub }).erreur === 'introuvable' && s.feuilles.Medias._lignes.length === nMed, 'couverture retirée ; celle du tour supprimé aussi');
   const t = s.appel('tour_lire', { jeton: a, id: pub }).tour; t.arrets[0].photos = [p2]; t.publie = true; s.appel('tour_enregistrer', { jeton: a, tour: t });
   ok(s.appel('tour_lire', { jeton: a, id: pub }).tour.arrets[0].photos.length === 0 && s.appel('tour_lire', { jeton: a, id: pub }).photos.prises === 0, 'le portrait ne compte pas dans les photos d\'un tour');
   ok(s.appel('page_enregistrer', { jeton: a, visible: false }).guide.visible === false && s.appel('guide_page', { page: 'claire-exemple-muller' }).erreur === 'introuvable' && s.appel('guide_photo', { page: 'claire-exemple-muller' }).erreur === 'introuvable', 'page masquée : plus rien de public, portrait compris');
