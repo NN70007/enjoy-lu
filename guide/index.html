@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228c"></script>
-<script src="lib/ecrans.js?v=20261228c"></script>
+<script src="lib/ecrans-langues.js?v=20261228g"></script>
+<script src="lib/ecrans.js?v=20261228g"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -66,7 +66,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 <link rel="stylesheet" href="lib/habit.css?v=20261228e">
-<script src="lib/croquis.js?v=20261228c"></script>
+<script src="lib/croquis.js?v=20261228g"></script>
 </head>
 <body>
 
@@ -188,7 +188,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <form class="carte" id="fLangue">
       <label for="nLangue">Ajouter une langue<select id="nLangue"></select></label>
       <button type="submit">Ajouter</button>
-      <p class="petit">Vous écrivez la traduction vous-même, arrêt par arrêt. La traduction automatique arrive dans une prochaine étape.</p>
+      <p class="petit">Vous pouvez écrire la traduction vous-même ou la demander à l'IA, puis la relire.</p>
     </form>
     <p class="petit">Une langue est proposée aux visiteurs dès que tous ses textes sont traduits. Le visiteur choisit sa langue à l'ouverture.</p>
   </div>
@@ -198,6 +198,16 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 <section class="vue" id="vTrad" hidden>
   <div class="barre"><button class="retour" id="bRetourLangues" aria-label="Retour aux langues">‹</button><h1 id="trTitre"></h1><span class="petit" id="trSauve"></span></div>
   <div class="pad">
+    <div class="carte" id="trIA" hidden>
+      <p class="petit">L'IA propose une traduction des textes qui ne sont pas encore traduits. Vous la relisez avant de la garder.</p>
+      <button type="button" class="sombre" id="bTradIA">Traduire automatiquement</button>
+      <div class="rang" id="trCours" hidden><span class="etire" style="font-weight:600" role="status">Traduction en cours…</span><span class="gris" id="trCompte" translate="no"></span></div>
+      <div id="trChoix" hidden style="display:flex;flex-direction:column;gap:10px">
+        <p style="font-weight:600">Relisez les textes proposés, puis gardez-les ou annulez.</p>
+        <div class="rang"><button type="button" class="plein etire" id="bTradGarder">Garder cette traduction</button><button type="button" class="etire" id="bTradAnnuler">Annuler</button></div>
+      </div>
+      <p class="msg" id="trMsg" role="status"></p>
+    </div>
     <div id="lTrad" style="display:flex;flex-direction:column;gap:12px"></div>
     <label class="carte" style="flex-direction:row;align-items:center;gap:12px" for="trRelu"><input type="checkbox" id="trRelu"><span>J'ai relu cette langue</span></label>
     <button class="plein" id="bTradOk">Terminé</button>
@@ -309,8 +319,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228c"></script>
-<script src="lib/qrcode.js?v=20261228c"></script>
+<script src="config.js?v=20261228g"></script>
+<script src="lib/qrcode.js?v=20261228g"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -328,7 +338,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     (enfants || []).forEach((c) => n.appendChild(c));
     return n;
   };
-  let jeton = stock.get('guide-jeton'), guide = null, tours = [], quota = null;
+  let jeton = stock.get('guide-jeton'), guide = null, tours = [], quota = null, optionIA = false;
   let photosTour = null; const vignettes = {};
   let tour = null, arretCourant = -1, type = 'client', places = 10, heures = 72, codeGroupe = null, minuterie = null;
 
@@ -373,7 +383,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   async function chargerTours() {
     const r = await api('tours_lister');
     if (!r.ok) { if (r.erreur !== 'session') { montrer('vConnexion'); $('mEmail').textContent = r.message; } return; }
-    guide = r.guide; tours = r.tours; quota = r.quota;
+    guide = r.guide; tours = r.tours; quota = r.quota; optionIA = !!(r.options && r.options.ia);
     $('nomGuide').value = guide.nom || ''; majPage(true);
     $('lAdmin').style.display = guide.admin ? '' : 'none';
     const l = $('lTours'); l.textContent = '';
@@ -708,13 +718,16 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   }
   function ouvrirTrad(c) {
     langueTrad = c; $('trTitre').textContent = nomL(c); $('trSauve').textContent = '';
-    const l = $('lTrad'); l.textContent = '';
+    const l = $('lTrad'); l.textContent = ''; zonesTrad = []; proposes = [];
+    $('trIA').hidden = !optionIA; $('trCours').hidden = true; $('trChoix').hidden = true; $('trChoix').style.display = 'none'; $('bTradIA').hidden = false; $('trMsg').textContent = '';
     champs(c).forEach((f, i) => {
       const id = 'tr' + i, zone = el(f.court ? 'input' : 'textarea', Object.assign({ id: id, lang: c }, f.court ? { type: 'text', maxlength: '120' } : { rows: '5', maxlength: '6000' }));
       zone.value = f.lire();
       const alerte = el('span', { class: 'pastille att', text: 'Texte d\'origine modifié', style: 'align-self:flex-start' }); alerte.hidden = !f.perime();
-      zone.addEventListener('input', () => { f.ecrire(zone.value); alerte.hidden = true; $('trSauve').textContent = 'Enregistrement…'; sauver(); });
-      const bas = [alerte];
+      const marque = el('span', { class: 'pastille ok', text: 'Proposé par l\'IA', style: 'align-self:flex-start' }); marque.hidden = true;
+      zone.addEventListener('input', () => { f.ecrire(zone.value); alerte.hidden = true; marque.hidden = true; proposes = proposes.filter((x) => x.zone !== zone); if (!proposes.length) finProposition(''); $('trSauve').textContent = 'Enregistrement…'; sauver(); });
+      zonesTrad.push({ f: f, zone: zone, alerte: alerte, marque: marque });
+      const bas = [alerte, marque];
       if (!f.court) bas.push(el('button', { text: 'Écouter', style: 'align-self:flex-start', onclick: (e) => {
         const sy = window.speechSynthesis, b = e.currentTarget; if (!sy) return;
         if (sy.speaking) { sy.cancel(); return; }
@@ -728,6 +741,44 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     $('trRelu').checked = !!(tour.t[c] || {}).relu;
     montrer('vTrad');
   }
+  /* ---------- traduction automatique : l'IA propose, le guide relit puis garde ou annule ---------- */
+  let zonesTrad = [], proposes = [], tradEnCours = false;
+  function finProposition(message, bon) {
+    $('trChoix').hidden = true; $('trChoix').style.display = 'none'; $('trCours').hidden = true; $('bTradIA').hidden = false;
+    $('trMsg').className = bon ? 'msg bon' : 'msg'; $('trMsg').textContent = message;
+  }
+  $('bTradIA').onclick = async () => {
+    if (tradEnCours) return;
+    const c = langueTrad, afaire = zonesTrad.filter((z) => !z.zone.value.trim() || z.f.perime());
+    if (!afaire.length) { finProposition('Tout est déjà traduit.', true); return; }
+    const lots = []; let lot = [], taille = 0;
+    afaire.forEach((z) => { const n = z.f.source.length; if (lot.length && (lot.length >= 8 || taille + n > 6000)) { lots.push(lot); lot = []; taille = 0; } lot.push(z); taille += n; });
+    lots.push(lot);
+    tradEnCours = true; $('bTradIA').hidden = true; $('trCours').hidden = false; $('trMsg').textContent = ''; proposes = [];
+    let fait = 0, erreur = '';
+    for (const l of lots) {
+      $('trCompte').textContent = fait + ' / ' + afaire.length;
+      const r = await api('ia_traduire', { source: tour.langue || 'fr', cible: c, textes: l.map((z) => z.f.source) });
+      if (langueTrad !== c || $('vTrad').hidden) { tradEnCours = false; return; }   /* le guide a quitté l'écran : on n'écrit rien */
+      if (!r.ok) { erreur = r.message; break; }
+      l.forEach((z, i) => { z.avant = z.zone.value; z.zone.value = z.f.court ? r.textes[i].replace(/\s+/g, ' ').slice(0, 120) : r.textes[i]; z.marque.hidden = false; z.alerte.hidden = true; proposes.push(z); });
+      fait += l.length;
+    }
+    tradEnCours = false; $('trCours').hidden = true;
+    if (!proposes.length) { finProposition(erreur || 'La traduction n\'a rien donné. Réessayez.'); return; }
+    $('trChoix').hidden = false; $('trChoix').style.display = 'flex';
+    $('trMsg').className = 'msg'; $('trMsg').textContent = erreur;
+  };
+  $('bTradGarder').onclick = () => {
+    proposes.forEach((z) => { z.f.ecrire(z.zone.value); z.marque.hidden = true; });
+    proposes = []; if (tour.t[langueTrad]) tour.t[langueTrad].relu = false; $('trRelu').checked = false;
+    $('trSauve').textContent = 'Enregistrement…'; sauver();
+    finProposition('Traduction gardée. Cochez « J\'ai relu cette langue » quand vous l\'avez relue.', true);
+  };
+  $('bTradAnnuler').onclick = () => {
+    proposes.forEach((z) => { z.zone.value = z.avant; z.marque.hidden = true; z.alerte.hidden = !z.f.perime(); });
+    proposes = []; finProposition('');
+  };
   $('trRelu').addEventListener('change', () => { tour.t[langueTrad].relu = $('trRelu').checked; sauver(); });
   $('bLangues').onclick = ouvrirLangues;
   $('bRetourEdL').onclick = () => ouvrirEditeur();

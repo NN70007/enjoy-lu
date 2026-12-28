@@ -420,4 +420,33 @@ const tourExemple = (plus) => Object.assign({
   ok(der.erreur === 'trop', 'pas plus de 20 vérifications par heure');
 }
 
+{ // traduction automatique : proposée au guide, jamais enregistrée par le serveur
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  const dem = (x) => s.appel('ia_traduire', Object.assign({ jeton: g, source: 'fr', cible: 'en', textes: ['Bonjour', 'Voici la place.'] }, x || {}));
+  ok(s.appel('tours_lister', { jeton: g }).options.ia === false && dem().erreur === 'ia_indispo' && s.appelsWeb.length === 0, 'sans clé : fonction annoncée fermée, aucun appel');
+  s.proprietes.CLE_CLAUDE = 'sk-ant-secret-789';
+  ok(s.appel('tours_lister', { jeton: g }).options.ia === true, 'avec la clé : fonction annoncée ouverte');
+  ok(dem({ jeton: 'faux' }).erreur === 'session' && dem({ cible: 'xx' }).erreur === 'ia' && dem({ cible: 'fr' }).erreur === 'ia' && dem({ cible: 'constructor' }).erreur === 'ia' && dem({ textes: [] }).erreur === 'ia' && dem({ textes: ['a', ' '] }).erreur === 'ia' && dem({ textes: Array(13).fill('a') }).erreur === 'ia' && dem({ textes: ['x'.repeat(9001)] }).erreur === 'ia' && s.appelsWeb.length === 0, 'demandes non valides refusées avant tout appel');
+  const rep = (texte, extra) => () => ({ code: 200, texte: JSON.stringify(Object.assign({ content: [{ type: 'text', text: texte }], usage: { input_tokens: 120, output_tokens: 90 }, stop_reason: 'end_turn' }, extra || {})) });
+  s.web.reponse = rep('["Hello","Here is the square."]');
+  let r = dem(); const d = s.appelsWeb[s.appelsWeb.length - 1], c = JSON.parse(d.options.payload);
+  ok(r.ok && r.textes.join('|') === 'Hello|Here is the square.' && !JSON.stringify(r).includes('secret'), 'traduction rendue dans l\'ordre');
+  ok(d.url === 'https://api.anthropic.com/v1/messages' && d.options.headers['x-api-key'] === 'sk-ant-secret-789' && c.model === s.appel('admin_reglages_lire', { jeton: a }).ia.modeles.traduction && /du français vers le anglais/.test(c.system) && c.messages[0].content === '["Bonjour","Voici la place."]', 'appel au modèle de traduction, textes passés comme données');
+  ok((s.feuilles.Tours ? s.feuilles.Tours._lignes.length - 1 : 0) === 0 && s.feuilles.IA._lignes.length - 1 === 1 && !JSON.stringify(s.feuilles.IA._lignes).includes('Bonjour'), 'rien n\'est enregistré dans les tours ; seul le compte de jetons est noté, sans les textes');
+  r = s.appel('admin_reglages_lire', { jeton: a }).ia.usage.traduction;
+  ok(r.demandes === 1 && r.entree === 120 && r.sortie === 90, 'consommation du mois visible de l\'administrateur');
+  s.web.reponse = rep('```json\n["Hello","Square"]\n```'); ok(dem().textes[1] === 'Square', 'réponse entourée de balises de code : lue quand même');
+  s.web.reponse = rep('["Un seul"]'); ok(dem().erreur === 'ia', 'nombre de textes différent : refusé');
+  s.web.reponse = rep('Voici la traduction : Hello'); ok(dem().erreur === 'ia', 'réponse qui n\'est pas un tableau : refusée');
+  s.web.reponse = rep('["Hello", 3]'); ok(dem().erreur === 'ia', 'élément qui n\'est pas du texte : refusé');
+  s.web.reponse = rep('["Hello","Coup', { stop_reason: 'max_tokens' }); ok(dem().erreur === 'ia', 'réponse coupée : refusée');
+  s.web.reponse = () => ({ code: 400, texte: '{"error":{"message":"sk-ant-secret-789"}}' }); r = dem();
+  ok(r.erreur === 'ia_indispo' && !JSON.stringify(r).includes('secret') && !/Console|plafond/i.test(r.message), 'plafond ou panne : le guide voit un message simple, sans détail interne');
+  s.web.reponse = rep('["a","b"]'); const avant = s.feuilles.IA._lignes.length; let der;
+  for (let i = 0; i < 90; i++) der = dem();
+  ok(der.erreur === 'ia_limite' && s.feuilles.IA._lignes.length - 1 === 80, 'pas plus de 80 traductions par guide et par jour');
+  ok(s.appel('ia_traduire', { jeton: a, source: 'fr', cible: 'de', textes: ['Bonjour', 'Salut'] }).ok, 'la limite est par guide');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');
