@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228g"></script>
-<script src="lib/ecrans.js?v=20261228g"></script>
+<script src="lib/ecrans-langues.js?v=20261228h"></script>
+<script src="lib/ecrans.js?v=20261228h"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -66,7 +66,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 <link rel="stylesheet" href="lib/habit.css?v=20261228e">
-<script src="lib/croquis.js?v=20261228g"></script>
+<script src="lib/croquis.js?v=20261228h"></script>
 </head>
 <body>
 
@@ -148,6 +148,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   <div class="pad">
     <div id="lArrets" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="rang"><span class="petit etire" id="eSauve">Enregistré automatiquement</span><span class="petit" id="eDist"></span></div>
+    <button id="bIAComp" hidden>Compléter avec l'IA</button>
     <button id="bLangues" style="justify-content:space-between"><span>Langues proposées aux visiteurs</span><span class="petit" id="nLangues"></span></button>
     <details class="carte">
       <summary style="font-weight:600;min-height:28px;cursor:pointer">Réglages du tour</summary>
@@ -175,6 +176,31 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     <div class="carte" id="confSuppr" hidden role="alertdialog" aria-labelledby="confTxt">
       <p id="confTxt"><b>Supprimer ce tour ?</b> Ses codes cesseront de fonctionner. C'est définitif.</p>
       <div class="rang"><button class="danger etire" id="bSupprOui">Oui, supprimer</button><button class="etire" id="bSupprNon">Annuler</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3z. Demander à l'IA : créer ou compléter un tour -->
+<section class="vue" id="vIA" hidden>
+  <div class="barre"><button class="retour" id="bRetourIA" aria-label="Retour">‹</button><h1 id="iaTitre">Demander à l'IA</h1></div>
+  <div class="pad">
+    <form id="iaForm" style="display:flex;flex-direction:column;gap:14px">
+      <label for="iaDemande"><span id="iaQuestion">Décrivez le tour que vous voulez</span><textarea id="iaDemande" rows="5" maxlength="600" style="font-weight:400"></textarea></label>
+      <div class="rang">
+        <label class="etire" for="iaNombre">Nombre d'arrêts<select id="iaNombre"><option>3</option><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option></select></label>
+        <label class="etire" for="iaLangue" id="iaLangueZone">Langue du tour<select id="iaLangue" translate="no"></select></label>
+      </div>
+      <button type="submit" class="plein" id="bIAProposer">Proposer un tour</button>
+      <p class="petit">L'IA peut se tromper : vérifiez les lieux, leur position et les faits avant de publier.</p>
+    </form>
+    <div class="carte" id="iaCours" hidden><div class="rang"><span class="etire" id="iaEtape" role="status" style="font-weight:600"></span><span class="gris" id="iaCompte" translate="no"></span></div></div>
+    <p class="msg" id="iaMsg" role="alert"></p>
+    <div id="iaResultat" hidden style="display:flex;flex-direction:column;gap:12px">
+      <h2>Proposition de l'IA</h2>
+      <b id="iaPropTitre" translate="no" style="font-size:21px;line-height:1.2"></b>
+      <p class="petit">L'IA peut se tromper : vérifiez les lieux, leur position et les faits avant de publier.</p>
+      <div id="iaListe" style="display:flex;flex-direction:column;gap:10px"></div>
+      <div class="rang"><button type="button" class="plein etire" id="bIAGarder">Créer ce tour</button><button type="button" class="etire" id="bIARefaire">Recommencer</button></div>
     </div>
   </div>
 </section>
@@ -319,8 +345,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228g"></script>
-<script src="lib/qrcode.js?v=20261228g"></script>
+<script src="config.js?v=20261228h"></script>
+<script src="lib/qrcode.js?v=20261228h"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -350,7 +376,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     if (!r.ok && r.erreur === 'session') { jeton = null; stock.del('guide-jeton'); montrer('vConnexion'); }
     return r;
   }
-  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vLangues', 'vTrad', 'vArret', 'vPartage', 'vGroupe'];
+  const VUES = ['vConnexion', 'vTours', 'vEditeur', 'vLangues', 'vTrad', 'vArret', 'vPartage', 'vGroupe', 'vIA'];
   function montrer(id) {
     VUES.forEach((v) => { $(v).hidden = v !== id; });
     window.scrollTo(0, 0);
@@ -400,6 +426,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
         ])
       ])]));
     });
+    $('bDicter').disabled = !optionIA; $('bDicter').textContent = optionIA ? 'Demander à l\'IA' : 'Dicter · bientôt'; if (optionIA) $('bDicter').removeAttribute('title');
     $('quotaTours').textContent = quota.limite === null ? 'Abonnement : places illimitées.' : 'Places offertes utilisées ce mois-ci : ' + quota.prises + ' sur ' + quota.limite + '.';
     montrer('vTours');
   }
@@ -434,7 +461,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     montrer('vEditeur'); initCarte();
     $('tTitre').value = tour.titre; $('tVille').value = tour.ville || ''; $('tLangue').value = tour.langue || 'fr'; $('tMode').value = tour.mode || 'pied';
     $('tIntro').value = tour.intro || ''; $('tFin').value = tour.fin || '';
-    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement'; majNLangues();
+    $('confSuppr').hidden = true; $('eSauve').textContent = 'Enregistré automatiquement'; majNLangues(); $('bIAComp').hidden = !optionIA;
     dessiner(true);
   }
   function dessiner(cadrer) {
@@ -741,6 +768,97 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     $('trRelu').checked = !!(tour.t[c] || {}).relu;
     montrer('vTrad');
   }
+  /* ---------- « Demander à l'IA » : l'IA propose un tour (ou des arrêts en plus), la page vérifie les positions, le guide crée ou non ---------- */
+  let iaMode = 'creer', iaProp = null, iaOccupe = false, iaTour = 0;
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ecartKm = (a, b) => { const R = 6371, t = Math.PI / 180, dLat = (b[0] - a[0]) * t, dLon = (b[1] - a[1]) * t, x = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+  async function chercher(q) {
+    try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))).json(); if (r[0]) return [Number(r[0].lat), Number(r[0].lon)]; } catch (e) {}
+    return null;
+  }
+  function ouvrirIA(mode) {
+    iaMode = mode; iaProp = null; iaTour++;
+    $('iaTitre').textContent = mode === 'creer' ? 'Demander à l\'IA' : 'Compléter avec l\'IA';
+    $('iaQuestion').textContent = mode === 'creer' ? 'Décrivez le tour que vous voulez' : 'Que voulez-vous ajouter ?';
+    $('iaDemande').placeholder = mode === 'creer' ? 'Exemple : un tour historique de 45 minutes dans le centre de Rome, à pied. Vous pouvez dicter avec le micro du clavier.' : 'Exemple : ajoute trois arrêts sur le thème du vin, près des arrêts existants.';
+    $('bIAProposer').textContent = mode === 'creer' ? 'Proposer un tour' : 'Proposer des arrêts';
+    $('bIAGarder').textContent = mode === 'creer' ? 'Créer ce tour' : 'Ajouter ces arrêts';
+    $('iaLangueZone').hidden = mode !== 'creer'; $('iaNombre').value = mode === 'creer' ? '6' : '3';
+    const sel = $('iaLangue'); if (!sel.options.length) Object.keys(NOMS).forEach((c) => sel.appendChild(el('option', { value: c, text: NOMS[c] })));
+    if (mode === 'creer') sel.value = NOMS[document.documentElement.lang] ? document.documentElement.lang : 'fr';
+    $('iaForm').hidden = false; $('iaCours').hidden = true; $('iaResultat').hidden = true; $('iaResultat').style.display = 'none'; $('iaMsg').textContent = '';
+    montrer('vIA');
+  }
+  $('bDicter').onclick = () => { if (optionIA) ouvrirIA('creer'); };
+  $('bIAComp').onclick = async () => { await sauveEnCours; await sauverMaintenant(); ouvrirIA('completer'); };
+  $('bRetourIA').onclick = () => { iaTour++; iaOccupe = false; if (iaMode === 'creer') chargerTours(); else ouvrirEditeur(); };
+  $('bIARefaire').onclick = () => { iaProp = null; $('iaResultat').hidden = true; $('iaResultat').style.display = 'none'; $('iaForm').hidden = false; $('iaMsg').textContent = ''; };
+  $('iaForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); if (iaOccupe) return;
+    const demande = $('iaDemande').value.trim(), langue = iaMode === 'creer' ? $('iaLangue').value : (tour.langue || 'fr'), essai = ++iaTour;
+    const dire = (t) => { $('iaMsg').textContent = t; };
+    if (demande.length < 10) { dire('Décrivez votre demande en une phrase ou deux.'); return; }
+    const etape = (t, c) => { $('iaEtape').textContent = t; $('iaCompte').textContent = c || ''; };
+    const fin = (message) => { iaOccupe = false; $('iaCours').hidden = true; $('iaForm').hidden = false; dire(message); };
+    iaOccupe = true; dire(''); $('iaForm').hidden = true; $('iaCours').hidden = false; etape('L\'IA choisit les lieux…');
+    const plan = await api('ia_tour_plan', Object.assign({ demande: demande, langue: langue, nombre: Number($('iaNombre').value) },
+      iaMode === 'creer' ? {} : { ville: tour.ville || '', mode: tour.mode || 'pied', existants: tour.arrets.map((a) => a.nom) }));
+    if (essai !== iaTour) return;
+    if (!plan.ok) return fin(plan.message);
+    /* positions : la carte fait foi ; à défaut, la position donnée par l'IA si elle reste plausible ; sinon le lieu n'est pas ajouté */
+    const ville = plan.ville || (iaMode === 'creer' ? '' : tour.ville || '');
+    let centre = iaMode === 'completer' && tour.arrets.length ? [tour.arrets[0].lat, tour.arrets[0].lon] : null;
+    if (!centre && ville) { etape('Placement sur la carte…'); centre = await chercher(ville); await pause(1100); }
+    const proche = (p) => !centre || ecartKm(centre, p) < 25;
+    for (let i = 0; i < plan.arrets.length; i++) {
+      if (essai !== iaTour) return;
+      const a = plan.arrets[i]; etape('Placement sur la carte…', (i + 1) + ' / ' + plan.arrets.length);
+      let pos = await chercher(a.nom + (ville ? ', ' + ville : '')); await pause(1100);
+      if ((!pos || !proche(pos)) && a.adresse) { pos = await chercher(a.adresse); await pause(1100); }
+      const ia = a.lat !== null && a.lon !== null ? [a.lat, a.lon] : null;
+      if (pos && proche(pos)) { a.pos = pos; a.etat = 'place'; if (!centre) centre = pos; }
+      else if (ia && proche(ia)) { a.pos = ia; a.etat = 'verifier'; if (!centre) centre = ia; }
+      else { a.pos = null; a.etat = 'introuvable'; }
+    }
+    const places = plan.arrets.filter((a) => a.pos);
+    if (!places.length) return fin('Aucun lieu n\'a pu être placé sur la carte. Reformulez votre demande.');
+    let manque = false;
+    for (let i = 0; i < places.length; i += 3) {
+      if (essai !== iaTour) return;
+      etape('L\'IA écrit les textes…', Math.min(i + 3, places.length) + ' / ' + places.length);
+      const lot = places.slice(i, i + 3);
+      const r = await api('ia_tour_textes', { demande: demande, langue: langue, ville: ville, titre: plan.titre || '', arrets: lot.map((a) => ({ nom: a.nom, idee: a.idee })) });
+      if (essai !== iaTour) return;
+      if (r.ok) lot.forEach((a, k) => { a.texte = r.textes[k]; }); else { manque = true; lot.forEach((a) => { a.texte = ''; }); if (r.erreur === 'ia_limite' || r.erreur === 'ia_indispo') { places.slice(i + 3).forEach((a) => { a.texte = ''; }); break; } }
+    }
+    iaProp = { plan: plan, langue: langue, places: places };
+    iaOccupe = false; $('iaCours').hidden = true;
+    $('iaPropTitre').textContent = iaMode === 'creer' ? (plan.titre || 'Nouveau tour') : (tour.titre || '');
+    const l = $('iaListe'); l.textContent = ''; let n = 0;
+    const ETAT = { place: ['ok', 'Placé sur la carte'], verifier: ['att', 'Position à vérifier'], introuvable: ['att', 'Lieu introuvable : non ajouté'] };
+    plan.arrets.forEach((a) => {
+      const haut = [el('div', { class: 'epingle', text: a.pos ? String(++n) : '–', style: 'flex:none;box-shadow:none' + (a.pos ? '' : ';background:var(--bord)') }), el('b', { class: 'etire', text: a.nom, translate: 'no', style: 'font-size:17px' })];
+      l.appendChild(el('div', { class: 'carte' }, [el('div', { class: 'rang' }, haut), el('span', { class: 'pastille ' + ETAT[a.etat][0], text: ETAT[a.etat][1], style: 'align-self:flex-start' })]
+        .concat(a.pos ? [el('p', { class: 'gris', translate: 'no', lang: langue, text: a.texte ? (a.texte.length > 220 ? a.texte.slice(0, 220).replace(/\s+\S*$/, '') + '…' : a.texte) : '' })] : [])
+        .concat(a.pos && !a.texte ? [el('span', { class: 'petit', text: 'Texte à écrire' })] : [])));
+    });
+    dire(manque ? 'Certains textes n\'ont pas pu être écrits : vous pourrez les compléter vous-même.' : '');
+    $('iaResultat').hidden = false; $('iaResultat').style.display = 'flex'; window.scrollTo(0, 0);
+  });
+  $('bIAGarder').onclick = async () => {
+    if (!iaProp || iaOccupe) return;
+    const neufs = iaProp.places.map((a) => ({ nom: a.nom, lat: a.pos[0], lon: a.pos[1], rayon: 40, texte: a.texte || '' })), plan = iaProp.plan;
+    if (iaMode === 'creer') {
+      iaOccupe = true; $('bIAGarder').disabled = true;
+      const r = await api('tour_enregistrer', { tour: { titre: plan.titre || 'Nouveau tour', ville: plan.ville || '', langue: iaProp.langue, intro: plan.intro || '', fin: plan.fin || '', arrets: neufs, trace: [] } });
+      iaOccupe = false; $('bIAGarder').disabled = false;
+      if (!r.ok) { $('iaMsg').textContent = r.message; return; }
+      iaProp = null; await ouvrirTour(r.id, 'vEditeur'); if (carte) tracer();
+    } else {
+      tour.arrets = tour.arrets.concat(neufs).slice(0, 40); iaProp = null;
+      ouvrirEditeur(); if (carte) tracer(); sauver();
+    }
+  };
   /* ---------- traduction automatique : l'IA propose, le guide relit puis garde ou annule ---------- */
   let zonesTrad = [], proposes = [], tradEnCours = false;
   function finProposition(message, bon) {

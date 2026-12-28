@@ -449,4 +449,33 @@ const tourExemple = (plus) => Object.assign({
   ok(s.appel('ia_traduire', { jeton: a, source: 'fr', cible: 'de', textes: ['Bonjour', 'Salut'] }).ok, 'la limite est par guide');
 }
 
+{ // « Demander à l'IA » : plan du tour puis commentaires ; rien n'est enregistré par le serveur
+  const s = charger(); s.proprietes.ADMINS = 'chef@exemple.lu';
+  const g = connecter(s, 'guide@exemple.lu'), a = connecter(s, 'chef@exemple.lu');
+  const plan = (x) => s.appel('ia_tour_plan', Object.assign({ jeton: g, demande: 'Un tour historique à pied dans le centre de Luxembourg', langue: 'fr', nombre: 4 }, x || {}));
+  const textes = (x) => s.appel('ia_tour_textes', Object.assign({ jeton: g, demande: 'Un tour historique à pied dans le centre de Luxembourg', langue: 'fr', ville: 'Luxembourg', titre: 'T', arrets: [{ nom: 'Place', idee: 'i' }, { nom: 'Palais', idee: 'j' }] }, x || {}));
+  ok(plan().erreur === 'ia_indispo' && textes().erreur === 'ia_indispo' && s.appelsWeb.length === 0, 'sans clé : fermé, aucun appel');
+  s.proprietes.CLE_CLAUDE = 'sk-ant-secret-789';
+  ok(plan({ jeton: 'x' }).erreur === 'session' && plan({ demande: 'court' }).erreur === 'ia' && plan({ demande: 'x'.repeat(601) }).erreur === 'ia' && plan({ langue: 'xx' }).erreur === 'ia' && textes({ arrets: [] }).erreur === 'ia' && textes({ arrets: Array(5).fill({ nom: 'a' }) }).erreur === 'ia' && textes({ arrets: [{ nom: '' }] }).erreur === 'ia' && s.appelsWeb.length === 0, 'demandes non valides refusées avant tout appel');
+  const rep = (x, extra) => () => ({ code: 200, texte: JSON.stringify(Object.assign({ content: [{ type: 'text', text: typeof x === 'string' ? x : JSON.stringify(x) }], usage: { input_tokens: 300, output_tokens: 500 }, stop_reason: 'end_turn' }, extra || {})) });
+  s.web.reponse = rep({ titre: 'Ville Haute', ville: 'Luxembourg', intro: 'Bienvenue.', fin: 'Merci.', arrets: [{ nom: 'Place Guillaume II', adresse: 'Place Guillaume II, Luxembourg', lat: 49.61063, lon: 6.13021, idee: 'La place.' },
+    { nom: 'Palais', adresse: 'x', lat: 'abc', lon: 500, idee: 'Le palais.' }, { nom: '', lat: 1, lon: 1 }, 'pas un objet', { nom: '<script>alert(1)</script>', lat: 0, lon: 0 }] });
+  let r = plan({ existants: ['Cathédrale'], mode: 'voiture' }); let d = s.appelsWeb[s.appelsWeb.length - 1], c = JSON.parse(d.options.payload);
+  ok(r.ok && r.titre === 'Ville Haute' && r.arrets.length === 3 && r.arrets[0].lat === 49.61063 && r.arrets[1].lat === null && r.arrets[1].lon === null && r.arrets[2].lat === null && !JSON.stringify(r).includes('secret'), 'plan nettoyé : lieux sans nom écartés, positions non valides mises de côté');
+  ok(c.model === s.appel('admin_reglages_lire', { jeton: a }).ia.modeles.creation && /^Tu prépares le parcours/.test(c.system) && /4 lieux/.test(c.system) && /en voiture/.test(c.system) && /français/.test(c.system) && JSON.parse(c.messages[0].content).deja_dans_le_tour.join() === 'Cathédrale' && d.options.headers['x-api-key'] === 'sk-ant-secret-789', 'plan : modèle fort, consigne complète, demande passée comme donnée');
+  s.web.reponse = rep(['Texte un.', 'Texte deux.']); r = textes(); c = JSON.parse(s.appelsWeb[s.appelsWeb.length - 1].options.payload);
+  ok(r.ok && r.textes.join('|') === 'Texte un.|Texte deux.' && /^Tu écris les commentaires/.test(c.system) && JSON.parse(c.messages[0].content).lieux.length === 2, 'commentaires rendus dans l\'ordre');
+  ok((s.feuilles.Tours ? s.feuilles.Tours._lignes.length - 1 : 0) === 0 && !JSON.stringify(s.feuilles.IA._lignes).includes('Luxembourg'), 'aucun tour créé par le serveur ; la demande n\'est pas conservée');
+  r = s.appel('admin_reglages_lire', { jeton: a }).ia.usage;
+  ok(r.creation_plan.demandes === 1 && r.creation_texte.demandes === 1 && r.creation_plan.sortie === 500, 'consommation notée par usage');
+  s.web.reponse = rep(['Un seul']); ok(textes().erreur === 'ia', 'nombre de textes différent : refusé');
+  s.web.reponse = rep('Désolé, je ne peux pas.'); ok(plan().erreur === 'ia' && textes().erreur === 'ia', 'réponse qui n\'est pas du JSON : refusée');
+  s.web.reponse = rep({ titre: 'T', arrets: [] }); ok(plan().erreur === 'ia', 'plan sans lieu : refusé');
+  s.web.reponse = rep({ titre: 'T', arrets: [{ nom: 'A' }] }, { stop_reason: 'max_tokens' }); ok(plan().erreur === 'ia', 'réponse coupée : refusée');
+  s.web.reponse = () => ({ code: 429, texte: '{"error":{"message":"sk-ant-secret-789"}}' }); r = plan();
+  ok(r.erreur === 'ia_indispo' && !JSON.stringify(r).includes('secret'), 'panne ou plafond : message simple pour le guide');
+  s.web.reponse = rep({ titre: 'T', arrets: [{ nom: 'A', lat: 1, lon: 1 }] }); let der; for (let i = 0; i < 20; i++) der = plan();
+  ok(der.erreur === 'ia_limite' && s.appel('ia_tour_plan', { jeton: a, demande: 'Un tour dans le centre de Rome', langue: 'en' }).ok, 'pas plus de 12 plans par guide et par jour ; la limite est par guide');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');
