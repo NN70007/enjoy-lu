@@ -478,4 +478,21 @@ const tourExemple = (plus) => Object.assign({
   ok(der.erreur === 'ia_limite' && s.appel('ia_tour_plan', { jeton: a, demande: 'Un tour dans le centre de Rome', langue: 'en' }).ok, 'pas plus de 12 plans par guide et par jour ; la limite est par guide');
 }
 
+{ // crédits des photos : gardés seulement pour les photos de l'arrêt, texte borné
+  const s = charger(); const g = connecter(s, 'guide@exemple.lu');
+  const jpeg = (n) => Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(n, 7)]).toString('base64');
+  const id = s.appel('tour_enregistrer', { jeton: g, tour: tourExemple({ titre: 'Avec crédits' }) }).id;
+  const ph = s.appel('photo_ajouter', { jeton: g, tour: id, image: jpeg(3000) }).id;
+  const t = s.appel('tour_lire', { jeton: g, id }).tour;
+  t.arrets[0].photos = [ph]; t.arrets[0].credits = { [ph]: 'Jean Photographe · CC BY-SA 4.0 · Wikimedia Commons', aaaaaaaaaaaa: 'photo absente', 'pas-un-id': 'x', [ph + 'x']: 'y' };
+  t.arrets[1].credits = { [ph]: 'crédit sans photo' };
+  s.appel('tour_enregistrer', { jeton: g, tour: t });
+  let r = s.appel('tour_lire', { jeton: g, id }).tour;
+  ok(JSON.stringify(r.arrets[0].credits) === JSON.stringify({ [ph]: 'Jean Photographe · CC BY-SA 4.0 · Wikimedia Commons' }) && JSON.stringify(r.arrets[1].credits) === '{}', 'crédit gardé pour la photo de l\'arrêt, les autres écartés');
+  r.arrets[0].credits = { [ph]: 'x'.repeat(500) }; s.appel('tour_enregistrer', { jeton: g, tour: r });
+  ok(s.appel('tour_lire', { jeton: g, id }).tour.arrets[0].credits[ph].length === 200, 'crédit borné à 200 caractères');
+  r.arrets[0].credits = [1, 2]; r.arrets[0].photos = []; s.appel('tour_enregistrer', { jeton: g, tour: r });
+  ok(JSON.stringify(s.appel('tour_lire', { jeton: g, id }).tour.arrets[0].credits) === '{}', 'photo retirée : son crédit part aussi');
+}
+
 console.log('Serveur : ' + n + ' vérifications réussies.');

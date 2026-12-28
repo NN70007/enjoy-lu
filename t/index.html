@@ -117,6 +117,8 @@ button.danger{background:var(--red);color:#fff}
 .titrebar button{border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;border-radius:8px;min-height:32px;padding:0 10px;margin-left:8px}
 .medias{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 0 4px;-webkit-overflow-scrolling:touch}
 .medias[hidden]{display:none}
+.credits{font-size:11px;line-height:1.3;color:var(--muted);margin:2px 0 0}
+.credits[hidden]{display:none}
 .medias img{height:170px;max-width:86%;flex:none;border-radius:12px;object-fit:cover;scroll-snap-align:start;background:var(--line)}
 .medias a{flex:none;align-self:center;display:flex;align-items:center;min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);color:var(--fg);font-weight:600;text-decoration:none;scroll-snap-align:start}
 .plein-ecran{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;border:0;padding:0;width:100%}
@@ -127,7 +129,7 @@ button.danger{background:var(--red);color:#fff}
 .titrebar b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titrebar span{color:var(--muted);white-space:nowrap}
 </style>
-<link rel="stylesheet" href="../guide/lib/habit.css?v=20261228e">
+<link rel="stylesheet" href="../guide/lib/habit.css?v=20261228i">
 </head>
 <body>
 <div class="acces" id="acces">
@@ -159,6 +161,7 @@ button.danger{background:var(--red);color:#fff}
     <div class="status"><span class="dot" id="gpsDot"></span><span id="gpsText">GPS inactif · appuyez sur Démarrer</span></div>
     <div class="now" id="now">Prêt pour la balade</div>
     <div class="medias" id="medias" hidden></div>
+    <p class="credits" id="credits" translate="no" hidden></p>
     <div class="next" id="next"></div>
     <div class="next" id="prog" hidden></div>
     <div class="row">
@@ -248,7 +251,7 @@ function demarrerLecteur(TOUR) {
 const KEY = 't-' + TOUR.id + '-';
 const VILLE = TOUR.ville || TOUR.titre;
 const LANGUE = TOUR.langue || 'fr';
-const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom, photos: a.photos || [], video: a.video || '', son: a.son || '' }));
+const STOPS = (TOUR.arrets || []).map(a => ({ id: a.id, name: a.nom, lat: a.lat, lon: a.lon, radius: a.rayon || 40, text: a.texte || a.nom, photos: a.photos || [], credits: a.credits || {}, video: a.video || '', son: a.son || '' }));
 const WAYPOINTS = STOPS.map(s => [s.lat, s.lon]);
 let TRACK = (TOUR.trace && TOUR.trace.length > 1) ? TOUR.trace.slice() : (WAYPOINTS.length > 1 ? WAYPOINTS.slice() : [WAYPOINTS[0], WAYPOINTS[0]]);
 const INTRO = TOUR.intro || ('Bienvenue. Voici la visite : ' + TOUR.titre + '. Je vous parlerai à chaque étape ; si je reste silencieux, appuyez sur Écouter.');
@@ -1006,6 +1009,8 @@ renderList();
     });
     if (stop.video) { const a = document.createElement('a'); a.href = stop.video; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Voir la vidéo'; z.appendChild(a); }
     z.hidden = !z.children.length;
+    const cr = (stop.photos || []).map((pid) => (stop.credits || {})[pid]).filter(Boolean).filter((x, i, l) => l.indexOf(x) === i);
+    el('credits').textContent = cr.length ? '© ' + cr.join(' ; ') : ''; el('credits').hidden = !cr.length;
   };
   el('pleinEcran').onclick = () => { el('pleinEcran').hidden = true; };
   async function precharger(t) { for (const a of (t.arrets || [])) { if (a.son) { const u = await media(a.son, 'audio', 'son_lire'); if (u) URL.revokeObjectURL(u); } for (const pid of (a.photos || [])) { const u = await photo(pid); if (u) URL.revokeObjectURL(u); } } }

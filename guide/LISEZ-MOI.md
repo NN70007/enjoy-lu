@@ -90,3 +90,4 @@ sauvegarde quotidienne de la feuille (à ajouter avant d'ouvrir à de vrais guid
 - Le portrait est rangé comme les photos (feuille `Medias`, type `portrait`).
 - Serveur 2026-12-27.6 : la feuille `Guides` gagne quatre colonnes (`page`, `bio`, `photo`, `visible`) ; relancer `installer` remet les titres à jour.
 - Pas encore fait : présentation en plusieurs langues, choix des tours à montrer, prix et achat depuis la page.
+- Proposition de l'IA : carte des lieux proposés, et photos sous licence libre de Wikimedia Commons (image de la page Wikipédia du lieu si elle est libre, puis photos géolocalisées à moins de 120 m ; seules les licences CC0, domaine public, CC BY et CC BY-SA en JPEG d'au moins 800 points sont retenues). Le guide choisit ; les photos gardées sont copiées dans le tour avec leur crédit (`credits` de l'arrêt), affiché sous les photos dans le lecteur et dans l'écran de l'arrêt.

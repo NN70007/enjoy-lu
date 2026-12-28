@@ -99,6 +99,10 @@
     /* --- langues --- */
     'Langues': ['Languages', 'Языки'], 'Retour aux langues': ['Back to languages', 'Назад к языкам'], 'Ajouter une langue': ['Add a language', 'Добавить язык'], 'Traduire': ['Translate', 'Перевести'],
     'Vous écrivez la traduction vous-même, arrêt par arrêt. La traduction automatique arrive dans une prochaine étape.': ['You write the translation yourself, stop by stop. Automatic translation is coming in a later version.', 'Вы пишете перевод сами, остановка за остановкой. Автоматический перевод появится в одной из следующих версий.'],
+    'Recherche de photos libres…': ['Looking for free photos…', 'Поиск свободных фото…'],
+    'Photos libres de droits (Wikimedia Commons). Touchez une photo pour la garder ou l\'enlever.': ['Freely licensed photos (Wikimedia Commons). Tap a photo to keep or remove it.', 'Фото со свободной лицензией (Wikimedia Commons). Нажмите на фото, чтобы оставить или убрать его.'],
+    'Ajout des photos…': ['Adding the photos…', 'Добавление фото…'],
+    'Photo proposée': ['Suggested photo', 'Предложенное фото'],
     'Demander à l\'IA': ['Ask the AI', 'Спросить ИИ'],
     'Compléter avec l\'IA': ['Add stops with AI', 'Дополнить с ИИ'],
     'Décrivez le tour que vous voulez': ['Describe the tour you want', 'Опишите нужный тур'],

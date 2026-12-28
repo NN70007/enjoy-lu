@@ -8,8 +8,8 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F766E">
 <title>Espace guide · audioguides</title>
-<script src="lib/ecrans-langues.js?v=20261228h"></script>
-<script src="lib/ecrans.js?v=20261228h"></script>
+<script src="lib/ecrans-langues.js?v=20261228i"></script>
+<script src="lib/ecrans.js?v=20261228i"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 :root{--encre:#14213D;--gris:#5B6475;--ligne:#E3E6EC;--bord:#C5CAD3;--fond:#F6F7F9;--vert:#0F766E;--vertf:#0B5A54;--vertc:#E6F4F1;--rouge:#A12A2A;--blanc:#fff}
@@ -66,7 +66,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
 @media (min-width:600px){.vue{border-left:1px solid var(--ligne);border-right:1px solid var(--ligne);background:var(--fond)}}
 </style>
 <link rel="stylesheet" href="lib/habit.css?v=20261228e">
-<script src="lib/croquis.js?v=20261228h"></script>
+<script src="lib/croquis.js?v=20261228i"></script>
 </head>
 <body>
 
@@ -199,6 +199,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       <h2>Proposition de l'IA</h2>
       <b id="iaPropTitre" translate="no" style="font-size:21px;line-height:1.2"></b>
       <p class="petit">L'IA peut se tromper : vérifiez les lieux, leur position et les faits avant de publier.</p>
+      <div id="iaCarte" aria-hidden="true" style="height:260px;border-radius:12px;border:1px solid var(--ligne);background:#E8EDF1;z-index:0"></div>
+      <p class="petit" id="iaPhotosAide" hidden>Photos libres de droits (Wikimedia Commons). Touchez une photo pour la garder ou l'enlever.</p>
       <div id="iaListe" style="display:flex;flex-direction:column;gap:10px"></div>
       <div class="rang"><button type="button" class="plein etire" id="bIAGarder">Créer ce tour</button><button type="button" class="etire" id="bIARefaire">Recommencer</button></div>
     </div>
@@ -345,8 +347,8 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   </div>
 </section>
 
-<script src="config.js?v=20261228h"></script>
-<script src="lib/qrcode.js?v=20261228h"></script>
+<script src="config.js?v=20261228i"></script>
+<script src="lib/qrcode.js?v=20261228i"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 (function () {
@@ -630,13 +632,14 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
     a.photos.forEach((id, i) => {
       const img = el('img', { alt: 'Photo ' + (i + 1), style: 'width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--ligne);display:block' });
       vignette(id).then((u) => { if (u) img.src = u; });
-      g.appendChild(el('div', { style: 'position:relative' }, [img,
+      const credit = (a.credits || {})[id];
+      g.appendChild(el('div', { style: 'position:relative' }, [img].concat(credit ? [el('span', { translate: 'no', text: '© ' + credit, style: 'display:block;font-size:10px;line-height:1.25;color:var(--gris);margin-top:3px;word-break:break-word' })] : []).concat([
         el('button', { type: 'button', text: '×', 'aria-label': 'Retirer la photo ' + (i + 1), style: 'position:absolute;top:4px;right:4px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:999px;background:rgba(20,33,61,.8);color:#fff;font-size:22px',
           onclick: async () => {
             a.photos = a.photos.filter((x) => x !== id); majPhotos();
             const r = await api('photo_supprimer', { id: id }); if (r.ok) photosTour = r.photos;
-            delete vignettes[id]; majPhotos(); sauver();
-          } })]));
+            delete vignettes[id]; if (a.credits) delete a.credits[id]; majPhotos(); sauver();
+          } })])));
     });
     $('phCompte').textContent = a.photos.length + ' sur ' + MAX_PHOTOS_ARRET + ' pour cet arrêt';
     $('phTour').textContent = photosTour ? 'Photos de ce tour : ' + photosTour.prises + ' sur ' + photosTour.limite : '';
@@ -772,6 +775,39 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
   let iaMode = 'creer', iaProp = null, iaOccupe = false, iaTour = 0;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const ecartKm = (a, b) => { const R = 6371, t = Math.PI / 180, dLat = (b[0] - a[0]) * t, dLon = (b[1] - a[1]) * t, x = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+  /* Photos sous licence libre (Wikimedia Commons) pour un lieu : l'image de sa page Wikipédia si elle est libre, puis les photos prises tout près. */
+  const LIBRE = /^(cc0|cc[- ]zero|public domain|pd\b|cc by(-sa)? \d)/i;
+  const IIPROP = '&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime%7Csize&iiurlwidth=960&format=json&origin=*';
+  const sansBalises = (h) => { try { return (new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e) { return ''; } };
+  async function photosLibres(a, langue, ville) {
+    const out = [], vus = {};
+    const lire = async (url) => { try { const r = await (await fetch(url)).json(); return Object.values((r.query && r.query.pages) || {}); } catch (e) { return []; } };
+    const garder = (p) => {
+      const ii = p && p.imageinfo && p.imageinfo[0]; if (!ii || vus[p.title] || out.length >= 3) return;
+      const m = ii.extmetadata || {}, lic = sansBalises((m.LicenseShortName || {}).value);
+      if (ii.mime !== 'image/jpeg' || !LIBRE.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(ii.thumburl || '') || Number(ii.width) < 800) return;
+      vus[p.title] = 1;
+      out.push({ url: ii.thumburl, credit: ((sansBalises((m.Artist || {}).value).slice(0, 80) || 'Auteur inconnu') + ' · ' + lic + ' · Wikimedia Commons').slice(0, 200), choisie: !out.length });
+    };
+    const wiki = /^[a-z]{2,3}$/.test(langue) ? langue : 'fr';
+    const pages = await lire('https://' + wiki + '.wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=1&gsrsearch=' + encodeURIComponent(a.nom + (ville ? ' ' + ville : '')) + '&prop=pageimages&piprop=name&pilicense=free&format=json&origin=*');
+    const fichier = pages[0] && pages[0].pageimage;
+    if (fichier) (await lire('https://commons.wikimedia.org/w/api.php?action=query&titles=' + encodeURIComponent('File:' + fichier) + IIPROP)).forEach(garder);
+    if (a.pos) (await lire('https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggsnamespace=6&ggsradius=120&ggslimit=12&ggscoord=' + a.pos[0] + '%7C' + a.pos[1] + IIPROP))
+      .sort((x, y) => (x.index || 0) - (y.index || 0)).forEach(garder);
+    return out;
+  }
+  let carteIA = null;
+  function dessinerCarteIA(places) {
+    const z = $('iaCarte'); z.hidden = !window.L || !places.length; if (z.hidden) return;
+    if (carteIA) { carteIA.remove(); carteIA = null; }
+    carteIA = L.map(z, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(carteIA);
+    L.polyline(places.map((a) => a.pos), { color: '#C2255C', weight: 4, opacity: .85, dashArray: '2 8' }).addTo(carteIA);
+    places.forEach((a, i) => L.marker(a.pos, { interactive: false, icon: L.divIcon({ className: '', html: '<div class="epingle"' + (a.etat === 'verifier' ? ' style="background:#8A4B12"' : '') + '>' + (i + 1) + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(carteIA));
+    if (places.length > 1) carteIA.fitBounds(L.latLngBounds(places.map((a) => a.pos)), { padding: [28, 28], maxZoom: 17 }); else carteIA.setView(places[0].pos, 16);
+    setTimeout(() => { if (carteIA) carteIA.invalidateSize(); }, 60);
+  }
   async function chercher(q) {
     try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))).json(); if (r[0]) return [Number(r[0].lat), Number(r[0].lon)]; } catch (e) {}
     return null;
@@ -831,6 +867,11 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       if (essai !== iaTour) return;
       if (r.ok) lot.forEach((a, k) => { a.texte = r.textes[k]; }); else { manque = true; lot.forEach((a) => { a.texte = ''; }); if (r.erreur === 'ia_limite' || r.erreur === 'ia_indispo') { places.slice(i + 3).forEach((a) => { a.texte = ''; }); break; } }
     }
+    for (let i = 0; i < places.length; i++) {
+      if (essai !== iaTour) return;
+      etape('Recherche de photos libres…', (i + 1) + ' / ' + places.length);
+      places[i].photos = await photosLibres(places[i], langue, ville);
+    }
     iaProp = { plan: plan, langue: langue, places: places };
     iaOccupe = false; $('iaCours').hidden = true;
     $('iaPropTitre').textContent = iaMode === 'creer' ? (plan.titre || 'Nouveau tour') : (tour.titre || '');
@@ -840,22 +881,52 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--vert);flex:none}
       const haut = [el('div', { class: 'epingle', text: a.pos ? String(++n) : '–', style: 'flex:none;box-shadow:none' + (a.pos ? '' : ';background:var(--bord)') }), el('b', { class: 'etire', text: a.nom, translate: 'no', style: 'font-size:17px' })];
       l.appendChild(el('div', { class: 'carte' }, [el('div', { class: 'rang' }, haut), el('span', { class: 'pastille ' + ETAT[a.etat][0], text: ETAT[a.etat][1], style: 'align-self:flex-start' })]
         .concat(a.pos ? [el('p', { class: 'gris', translate: 'no', lang: langue, text: a.texte ? (a.texte.length > 220 ? a.texte.slice(0, 220).replace(/\s+\S*$/, '') + '…' : a.texte) : '' })] : [])
-        .concat(a.pos && !a.texte ? [el('span', { class: 'petit', text: 'Texte à écrire' })] : [])));
+        .concat(a.pos && !a.texte ? [el('span', { class: 'petit', text: 'Texte à écrire' })] : [])
+        .concat(a.pos && a.photos && a.photos.length ? [el('div', { style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px' }, a.photos.map((ph) => {
+          const b = el('button', { type: 'button', 'aria-label': 'Photo proposée', 'aria-pressed': String(ph.choisie), title: ph.credit, style: 'padding:0;min-height:0;border-radius:10px;overflow:hidden;aspect-ratio:4/3;display:block;border-width:3px' }, [el('img', { src: ph.url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', style: 'width:100%;height:100%;object-fit:cover;display:block' })]);
+          b.style.opacity = ph.choisie ? '1' : '.45';
+          b.onclick = () => { ph.choisie = !ph.choisie; b.setAttribute('aria-pressed', String(ph.choisie)); b.style.opacity = ph.choisie ? '1' : '.45'; };
+          return b; }))] : [])));
     });
     dire(manque ? 'Certains textes n\'ont pas pu être écrits : vous pourrez les compléter vous-même.' : '');
+    $('iaPhotosAide').hidden = !places.some((a) => a.photos && a.photos.length);
     $('iaResultat').hidden = false; $('iaResultat').style.display = 'flex'; window.scrollTo(0, 0);
+    dessinerCarteIA(places);
   });
+  /* Envoie les photos choisies dans le tour (elles sont allégées comme les photos du guide) et note leur crédit. */
+  async function joindrePhotos(idTour, places, neufs) {
+    const total = places.reduce((n, a) => n + (a.photos || []).filter((p) => p.choisie).length, 0); let fait = 0;
+    if (!total) return;
+    $('iaResultat').hidden = true; $('iaResultat').style.display = 'none'; $('iaCours').hidden = false;
+    for (let i = 0; i < places.length; i++) {
+      for (const ph of (places[i].photos || []).filter((p) => p.choisie)) {
+        $('iaEtape').textContent = 'Ajout des photos…'; $('iaCompte').textContent = (++fait) + ' / ' + total;
+        try {
+          const image = await alleger(await (await fetch(ph.url, { referrerPolicy: 'no-referrer' })).blob());
+          const r = await api('photo_ajouter', { tour: idTour, image: image });
+          if (!r.ok) { if (r.erreur === 'limite_photos') return; continue; }
+          vignettes[r.id] = 'data:image/jpeg;base64,' + image; photosTour = r.photos;
+          neufs[i].photos = (neufs[i].photos || []).concat([r.id]); (neufs[i].credits = neufs[i].credits || {})[r.id] = ph.credit;
+        } catch (e) {}
+      }
+    }
+    $('iaCours').hidden = true;
+  }
   $('bIAGarder').onclick = async () => {
     if (!iaProp || iaOccupe) return;
-    const neufs = iaProp.places.map((a) => ({ nom: a.nom, lat: a.pos[0], lon: a.pos[1], rayon: 40, texte: a.texte || '' })), plan = iaProp.plan;
+    const places = iaProp.places, neufs = places.map((a) => ({ nom: a.nom, lat: a.pos[0], lon: a.pos[1], rayon: 40, texte: a.texte || '' })), plan = iaProp.plan;
+    iaOccupe = true; $('bIAGarder').disabled = true;
+    const fini = () => { iaOccupe = false; $('bIAGarder').disabled = false; };
     if (iaMode === 'creer') {
-      iaOccupe = true; $('bIAGarder').disabled = true;
-      const r = await api('tour_enregistrer', { tour: { titre: plan.titre || 'Nouveau tour', ville: plan.ville || '', langue: iaProp.langue, intro: plan.intro || '', fin: plan.fin || '', arrets: neufs, trace: [] } });
-      iaOccupe = false; $('bIAGarder').disabled = false;
-      if (!r.ok) { $('iaMsg').textContent = r.message; return; }
-      iaProp = null; await ouvrirTour(r.id, 'vEditeur'); if (carte) tracer();
+      const t = { titre: plan.titre || 'Nouveau tour', ville: plan.ville || '', langue: iaProp.langue, intro: plan.intro || '', fin: plan.fin || '', arrets: neufs, trace: [] };
+      const r = await api('tour_enregistrer', { tour: t });
+      if (!r.ok) { fini(); $('iaMsg').textContent = r.message; return; }
+      await joindrePhotos(r.id, places, neufs);
+      if (neufs.some((a) => a.photos && a.photos.length)) await api('tour_enregistrer', { tour: Object.assign({ id: r.id }, t) });
+      fini(); iaProp = null; await ouvrirTour(r.id, 'vEditeur'); if (carte) tracer();
     } else {
-      tour.arrets = tour.arrets.concat(neufs).slice(0, 40); iaProp = null;
+      await joindrePhotos(tour.id, places, neufs);
+      tour.arrets = tour.arrets.concat(neufs).slice(0, 40); fini(); iaProp = null;
       ouvrirEditeur(); if (carte) tracer(); sauver();
     }
   };
