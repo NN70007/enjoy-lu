@@ -69,7 +69,7 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     <div id="listeP" role="radiogroup" aria-label="Prestataire de paiement" style="display:flex;flex-direction:column;gap:12px"></div>
 
     <h2>Intelligence artificielle</h2>
-    <p class="gris">Servira à « Demander à l'IA » (créer ou compléter un tour) et à la traduction automatique. Ces fonctions ne sont pas encore en service : ce bloc prépare la clé.</p>
+    <p class="gris">Sert à « Demander à l'IA » (créer ou compléter un tour) et à la traduction automatique.</p>
     <p class="msg bon" id="mIA" role="status"></p>
     <div id="blocIA" style="display:flex;flex-direction:column;gap:12px"></div>
 
@@ -157,6 +157,12 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
       el('span', { class: 'pastille ' + (ia.pret ? 'ok' : 'att'), id: 'iaEtat', text: ia.pret ? 'Clé présente' : 'Clé manquante' }), el('span', { class: 'etire' }),
       el('button', Object.assign({ text: 'Vérifier la clé', id: 'iaVerif', 'aria-label': 'Vérifier la clé : ' + ia.nom, onclick: verifierIA }, ia.pret ? {} : { disabled: '' }))
     ]));
+    const u = ia.usage || {}, nb = (n) => Number(n || 0).toLocaleString('fr-FR');
+    const ligne = (titre, x) => titre + ' : ' + nb(x && x.demandes) + ' demande' + ((x && x.demandes) > 1 ? 's' : '') + ', ' + nb(x && x.entree) + ' jetons lus, ' + nb(x && x.sortie) + ' jetons écrits';
+    c.appendChild(el('div', { id: 'iaUsage' }, [el('b', { text: 'Ce mois-ci', style: 'display:block;font-size:14px' }),
+      el('span', { class: 'gris', style: 'display:block', text: ligne('Traduction', u.traduction) }),
+      el('span', { class: 'gris', style: 'display:block', text: ligne('Création de tours', ['creation_plan', 'creation_texte'].reduce((t, k) => ({ demandes: t.demandes + ((u[k] || {}).demandes || 0), entree: t.entree + ((u[k] || {}).entree || 0), sortie: t.sortie + ((u[k] || {}).sortie || 0) }), { demandes: 0, entree: 0, sortie: 0 })) }),
+      el('span', { class: 'gris', style: 'display:block', text: 'Le montant dépensé se lit dans la Console Claude, espace de travail de la clé.' })]));
     z.appendChild(c);
   }
   async function enregistrerModele() {
