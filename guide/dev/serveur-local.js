@@ -8,8 +8,10 @@ const racine = path.join(__dirname, '..', '..'), port = Number(process.argv[2]) 
    ElevenLabs n'en a pas ; les « fournisseurs » répondent par un bip (guide/dev/essai.mp3), rien ne sort sur Internet. */
 s.proprietes.ADMINS = 'admin@exemple.lu'; s.proprietes.CLE_GOOGLE_TTS = 'locale'; s.proprietes.CLE_AZURE_TTS = 'locale'; s.proprietes.REGION_AZURE_TTS = 'westeurope';
 s.proprietes.CLE_STRIPE = 'sk_test_locale'; s.proprietes.CLE_MOLLIE = 'live_locale'; s.proprietes.PAYPAL_CLIENT_ID = 'locale';   /* PayPal : secret manquant, pour voir cet état */
+/* IA=1 : fausse clé Claude acceptée ; IA=refus : clé refusée ; IA=plafond : crédit ou plafond ; sans IA : clé manquante */
+if (process.env.IA) s.proprietes.CLE_CLAUDE = 'locale';
 const bip = fs.readFileSync(path.join(__dirname, 'essai.mp3'));
-s.web.reponse = (url) => (/stripe|mollie|paypal/.test(url) ? { code: 200, texte: '{}' } : url.includes('googleapis') ? { code: 200, texte: JSON.stringify({ audioContent: bip.toString('base64') }) } : { code: 200, octets: Array.from(bip) });
+s.web.reponse = (url) => (url.includes('anthropic.com') ? (process.env.IA === 'refus' ? { code: 401, texte: '{}' } : process.env.IA === 'plafond' && !url.includes('count_tokens') ? { code: 400, texte: '{}' } : { code: 200, texte: '{}' }) : /stripe|mollie|paypal/.test(url) ? { code: 200, texte: '{}' } : url.includes('googleapis') ? { code: 200, texte: JSON.stringify({ audioContent: bip.toString('base64') }) } : { code: 200, octets: Array.from(bip) });
 const vus = new Set();
 const COLLECTEUR = `(function(){var S=new Set(),A=['placeholder','aria-label','title','alt'];
 function n(x){if(x.nodeType===3){var p=x.parentNode&&x.parentNode.nodeName;if(p==='SCRIPT'||p==='STYLE')return;var t=x.nodeValue.replace(/\\s+/g,' ').trim();if(t)S.add(t);}

@@ -43,7 +43,7 @@ textarea{padding:12px 14px;line-height:1.45;resize:vertical}
 code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-radius:6px;padding:1px 5px;white-space:nowrap;display:inline-block}
 [hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="lib/habit.css?v=20261228c">
+<link rel="stylesheet" href="lib/habit.css?v=20261228e">
 </head>
 <body>
 <main>
@@ -67,6 +67,11 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     <p class="gris">Touchez un prestataire pour le retenir. La vente en ligne n'est pas encore en service : ce choix prépare la suite, aucun paiement n'est pris pour l'instant.</p>
     <p class="msg bon" id="mPaiement" role="status"></p>
     <div id="listeP" role="radiogroup" aria-label="Prestataire de paiement" style="display:flex;flex-direction:column;gap:12px"></div>
+
+    <h2>Intelligence artificielle</h2>
+    <p class="gris">Servira à « Demander à l'IA » (créer ou compléter un tour) et à la traduction automatique. Ces fonctions ne sont pas encore en service : ce bloc prépare la clé.</p>
+    <p class="msg bon" id="mIA" role="status"></p>
+    <div id="blocIA" style="display:flex;flex-direction:column;gap:12px"></div>
 
     <h2>Clés des fournisseurs</h2>
     <p class="gris">Une clé se colle dans le script Google : Paramètres du projet, puis Propriétés du script. Elle n'apparaît jamais dans cette page.</p>
@@ -138,6 +143,34 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     lp.appendChild(carte('paiement', 'aucun', 'Pas de vente en ligne', 'Les guides partagent leurs tours avec des codes, sans paiement sur le site.', null));
     etat.paiement.fournisseurs.forEach((f) => lp.appendChild(carte('paiement', f.id, f.nom, DETAIL_PAIEMENT[f.id] || '', f, { texte: 'Vérifier la clé', faire: verifier })));
   }
+  /* Intelligence artificielle : un seul fournisseur, pas de choix à faire ; la clé ne passe jamais par cette page. */
+  function dessinerIA() {
+    const ia = etat.ia, z = $('blocIA'); z.textContent = '';
+    const c = el('div', { class: 'carte' }, [el('div', {}, [el('b', { text: ia.nom, style: 'display:block;font-size:17px' }), el('span', { class: 'gris', text: 'Fournisseur de l\'intelligence artificielle du site.' })])]);
+    if (!ia.pret) c.appendChild(el('p', { class: 'gris' }, [document.createTextNode('À ajouter dans les propriétés du script :'), el('br'), el('code', { text: ia.propriete })]));
+    const champ = el('input', { type: 'text', id: 'iaModele', value: ia.modele, maxlength: '64', autocomplete: 'off', spellcheck: 'false', style: 'font:inherit;font-size:16px;font-weight:400;min-height:48px;border:1px solid var(--bord);border-radius:10px;padding:0 14px;width:100%;background:var(--blanc);color:var(--encre)' });
+    c.appendChild(el('label', { for: 'iaModele' }, [document.createTextNode('Modèle utilisé'), champ]));
+    c.appendChild(el('div', { class: 'rang' }, [el('span', { class: 'etire' }), el('button', { text: 'Enregistrer le modèle', id: 'iaEnr', onclick: enregistrerModele })]));
+    c.appendChild(el('div', { class: 'rang' }, [
+      el('span', { class: 'pastille ' + (ia.pret ? 'ok' : 'att'), id: 'iaEtat', text: ia.pret ? 'Clé présente' : 'Clé manquante' }), el('span', { class: 'etire' }),
+      el('button', Object.assign({ text: 'Vérifier la clé', id: 'iaVerif', 'aria-label': 'Vérifier la clé : ' + ia.nom, onclick: verifierIA }, ia.pret ? {} : { disabled: '' }))
+    ]));
+    z.appendChild(c);
+  }
+  async function enregistrerModele() {
+    const m = $('mIA'), b = $('iaEnr'); b.disabled = true; m.className = 'msg bon'; m.textContent = 'Enregistrement…';
+    const r = await api('admin_reglages_enregistrer', { ia_modele: $('iaModele').value });
+    b.disabled = false;
+    if (!r.ok) { m.className = 'msg'; m.textContent = r.message; return; }
+    etat = r; dessinerIA(); $('mIA').className = 'msg bon'; $('mIA').textContent = 'Enregistré : modèle ' + r.ia.modele + '.';
+  }
+  async function verifierIA() {
+    const m = $('mIA'), b = $('iaVerif'); b.disabled = true; b.textContent = 'Vérification…'; m.textContent = '';
+    const r = await api('admin_ia_verifier');
+    b.disabled = false; b.textContent = 'Vérifier la clé';
+    m.className = r.ok ? 'msg bon' : 'msg';
+    m.textContent = r.ok ? 'Claude accepte la clé et répond avec le modèle ' + r.modele + '.' : r.message;
+  }
   const msg = (groupe) => $(groupe === 'voix' ? 'mChoix' : 'mPaiement');
   async function choisir(groupe, id, nom) {
     if (occupe || etat[groupe].choisi === id) return;
@@ -178,7 +211,7 @@ code{font-size:13px;background:var(--fond);border:1px solid var(--ligne);border-
     etat.voix.langues.forEach((k) => $('langue').appendChild(el('option', { value: k, text: LANGUES[k] || k })));
     $('texte').maxLength = etat.voix.essaiMax; $('texte').value = ESSAIS.fr;
     $('langue').onchange = () => { if (Object.values(ESSAIS).includes($('texte').value.trim()) || !$('texte').value.trim()) $('texte').value = ESSAIS[$('langue').value] || ''; };
-    dessiner(); $('zone').hidden = false;
+    dessiner(); dessinerIA(); $('zone').hidden = false;
   }
   demarrer();
 })();
