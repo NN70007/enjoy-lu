@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Audioguides GPS pour guides touristiques</title>
+<style>
+:root{--encre:#212529;--gris:#646C74;--ligne:#E9ECEF;--bord:#CED4DA;--fond:#fff;--vert:#C2255C;--vertf:#A61E4D;--vertc:#FCE8EF;--blanc:#fff;--peche:#FFF3EA}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--fond);color:var(--encre);font-size:17px;line-height:1.5;-webkit-text-size-adjust:100%}
+.large{max-width:1040px;margin:0 auto;padding:0 20px}
+.haut{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;padding-bottom:14px}
+.marque{font-weight:700;font-size:19px;display:flex;align-items:center;gap:10px}
+.marque i{width:30px;height:30px;border-radius:999px;background:var(--vert);display:inline-flex;align-items:center;justify-content:center}
+.marque i::after{content:"";width:10px;height:10px;border-radius:999px;background:#fff}
+.btn{min-height:48px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:0 22px;font-weight:700;text-decoration:none;border:1px solid var(--bord);color:var(--encre);background:var(--blanc)}
+.btn.plein{background:var(--vert);border-color:var(--vert);color:#fff}
+.btn.sombre{background:#212529;border-color:#212529;color:#fff}
+.btn.petitb{min-height:42px;padding:0 16px;font-size:15px}
+h1{margin:0;font-size:38px;line-height:1.08;letter-spacing:-.015em;text-wrap:balance}
+h2{margin:0 0 6px;font-size:27px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+h3{margin:0;font-size:19px;line-height:1.25}
+p{margin:0}
+.gris{color:var(--gris)}
+.heros{display:grid;gap:26px;padding-top:26px;padding-bottom:44px;align-items:center}
+.heros .txt{display:flex;flex-direction:column;gap:16px}
+.heros .sous{font-size:19px;color:var(--gris)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{font-size:14px;color:var(--gris)}
+.image{background:var(--peche);border-radius:16px;padding:22px;display:flex;justify-content:center}
+.tel{width:230px;background:#fff;border-radius:26px;border:1px solid var(--ligne);box-shadow:0 10px 30px rgba(33,37,41,.12);padding:14px 14px 16px;display:flex;flex-direction:column;gap:10px}
+.tel svg{width:100%;height:auto;display:block;background:var(--peche);border-radius:14px}
+.tel b{font-size:16px;line-height:1.2}
+.tel .l{font-size:13px;color:var(--gris)}
+.tel .j{height:42px;border-radius:999px;background:var(--vert);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+section{padding-top:40px;padding-bottom:40px}
+section.teinte{background:#F8F9FA}
+.grille{display:grid;gap:16px;margin-top:20px}
+.carte{background:#fff;border:1px solid var(--ligne);border-radius:12px;box-shadow:0 1px 2px rgba(33,37,41,.06),0 2px 8px rgba(33,37,41,.05);padding:18px;display:flex;flex-direction:column;gap:8px}
+.num{width:34px;height:34px;border-radius:999px;background:#212529;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.liste{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:14px}
+.liste li{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start}
+.liste li::before{content:"";width:22px;height:22px;margin-top:3px;border-radius:999px;background:var(--vertc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M6.5 11.5l3 3 6-7' fill='none' stroke='%23A61E4D' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/22px no-repeat}
+.prix{font-size:34px;font-weight:700;line-height:1}
+.pastille{align-self:flex-start;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--peche);color:#8A4B12}
+.code{display:grid;gap:14px;align-items:center}
+footer{padding-top:26px;padding-bottom:40px;font-size:14px;color:var(--gris)}
+@media (min-width:820px){
+  h1{font-size:54px} h2{font-size:32px}
+  .heros{grid-template-columns:1.15fr .85fr;padding-top:48px;padding-bottom:64px}
+  .grille.trois{grid-template-columns:repeat(3,1fr)} .grille.deux{grid-template-columns:repeat(2,1fr)}
+  .liste{grid-template-columns:repeat(2,1fr);column-gap:28px}
+  section{padding-top:56px;padding-bottom:56px}
+  .code{grid-template-columns:1fr auto}
+}
+</style>
+<link rel="stylesheet" href="../guide/lib/habit.css?v=20261228b">
+</head>
+<body>
+<header class="large haut">
+  <span class="marque"><i aria-hidden="true"></i>Audioguides</span>
+  <a class="btn petitb" href="../guide/">Espace guide</a>
+</header>
+
+<main>
+<div class="large heros">
+  <div class="txt">
+    <h1>Votre visite guidée, dans le téléphone de vos clients</h1>
+    <p class="sous">Créez vous-même votre audioguide GPS : posez vos arrêts sur la carte, racontez, puis partagez un lien ou un QR code. Vos clients n'installent rien.</p>
+    <div class="actions"><a class="btn plein" href="../guide/">Créer mon premier tour</a><a class="btn" href="#marche">Comment ça marche</a></div>
+    <p class="note">Premier tour gratuit. Aucune carte bancaire demandée.</p>
+  </div>
+  <div class="image" aria-hidden="true">
+    <div class="tel">
+      <svg viewBox="0 0 200 130"><path d="M24 92 C 44 60, 62 104, 84 70 S 118 30, 136 58 S 168 96, 178 44" fill="none" stroke="#C2255C" stroke-width="4" stroke-linecap="round"/><g fill="#fff" stroke="#212529" stroke-width="3"><circle cx="84" cy="70" r="6"/><circle cx="136" cy="58" r="6"/><circle cx="178" cy="44" r="6"/></g><circle cx="24" cy="92" r="7" fill="#212529"/></svg>
+      <b>Ville Haute et remparts</b>
+      <span class="l">5 arrêts · à pied · Français, English</span>
+      <span class="j">Démarrer la visite</span>
+    </div>
+  </div>
+</div>
+
+<section class="teinte" id="marche"><div class="large">
+  <h2>Un tour prêt en trois étapes</h2>
+  <p class="gris">Tout se fait depuis votre téléphone ou votre ordinateur, sans connaissance technique.</p>
+  <div class="grille trois">
+    <div class="carte"><span class="num">1</span><h3>Posez vos arrêts</h3><p class="gris">Touchez la carte là où vous vous arrêtez. Le tracé suit les rues entre vos arrêts.</p></div>
+    <div class="carte"><span class="num">2</span><h3>Racontez</h3><p class="gris">Écrivez votre texte ou enregistrez votre propre voix. Ajoutez des photos et un lien vidéo à chaque arrêt.</p></div>
+    <div class="carte"><span class="num">3</span><h3>Partagez</h3><p class="gris">Donnez un lien ou un QR code, avec un code d'accès valable pour la durée que vous choisissez.</p></div>
+  </div>
+</div></section>
+
+<section><div class="large">
+  <h2>Ce que vivent vos clients</h2>
+  <ul class="liste">
+    <li><div><h3>Rien à installer</h3><p class="gris">La visite s'ouvre dans le navigateur du téléphone, à partir de votre lien ou de votre QR code.</p></div></li>
+    <li><div><h3>Le récit démarre au bon endroit</h3><p class="gris">Le GPS déclenche chaque commentaire à l'arrivée devant le lieu.</p></div></li>
+    <li><div><h3>Dans leur langue</h3><p class="gris">Vous proposez votre tour dans les langues que vous avez traduites ; le visiteur choisit la sienne.</p></div></li>
+    <li><div><h3>Votre voix, vos images</h3><p class="gris">Ils entendent votre enregistrement quand vous en avez fait un, et voient vos photos à chaque arrêt.</p></div></li>
+  </ul>
+</div></section>
+
+<section class="teinte"><div class="large">
+  <h2>Vos tours restent les vôtres</h2>
+  <ul class="liste">
+    <li><div><h3>Un code pour chaque client</h3><p class="gris">Sans code, personne n'ouvre votre tour. Chaque code a une durée limitée et peut être annulé.</p></div></li>
+    <li><div><h3>Un code pour tout un groupe</h3><p class="gris">Vous partez avec dix personnes : un seul QR code à montrer, valable pour le groupe.</p></div></li>
+    <li><div><h3>Votre page de guide</h3><p class="gris">Votre photo, votre présentation et la liste de vos tours, sur une page à votre nom que vous pouvez partager.</p></div></li>
+    <li><div><h3>Vos écrans dans votre langue</h3><p class="gris">L'espace guide existe en français, anglais, allemand, espagnol, italien et russe.</p></div></li>
+  </ul>
+</div></section>
+
+<section><div class="large">
+  <h2>Tarifs</h2>
+  <p class="gris">Le service est en phase pilote : pour l'instant, seule l'offre gratuite est ouverte.</p>
+  <div class="grille deux">
+    <div class="carte"><h3>Offre gratuite</h3><p class="prix">0 €</p><p class="gris">1 tour publié et 5 places offertes par mois, codes clients et codes de groupe compris.</p><a class="btn sombre" href="../guide/" style="margin-top:6px">Commencer</a></div>
+    <div class="carte"><span class="pastille">Bientôt</span><h3>En préparation</h3><p class="gris">Traduction automatique, voix professionnelles, tours créés avec l'aide de l'IA et vente de vos tours en ligne.</p></div>
+  </div>
+</div></section>
+
+<section class="teinte"><div class="large code">
+  <div><h2>Vous avez reçu un code ?</h2><p class="gris">Ouvrez le lien ou scannez le QR code donné par votre guide, puis saisissez votre code : la visite démarre tout de suite.</p></div>
+  <a class="btn plein" href="../guide/">Je suis guide : créer mon tour</a>
+</div></section>
+</main>
+
+<footer class="large"><p>Service en phase pilote, proposé sur enjoy.lu.</p></footer>
+</body>
+</html>
